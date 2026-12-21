@@ -337,7 +337,7 @@ export default function BudgetsPage() {
         )}
       </section>
 
-      <div className="relative -mt-6 grid gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
+      <div className="relative -mt-6 grid grid-cols-1 gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
         {/* Left: Category Budgets */}
         <section className="space-y-5 md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-7 dark:md:border dark:md:border-line">
           <h2 className="flex items-center gap-2 text-lg font-semibold">
@@ -345,7 +345,7 @@ export default function BudgetsPage() {
             Anggaran Per Kategori
           </h2>
 
-          <form onSubmit={saveBudget} className="grid gap-2.5 sm:grid-cols-[1fr_1fr_auto]">
+          <form onSubmit={saveBudget} className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1fr_auto]">
             <select
               value={bCatId}
               disabled={loading || !!loadError}
