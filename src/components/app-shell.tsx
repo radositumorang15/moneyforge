@@ -70,7 +70,7 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-dvh bg-page text-text md:grid md:grid-cols-[76px_1fr] lg:grid-cols-[248px_1fr] 2xl:grid-cols-[264px_1fr]">
+    <div className="min-h-dvh bg-page text-text md:grid md:grid-cols-[76px_minmax(0,1fr)] lg:grid-cols-[248px_minmax(0,1fr)] 2xl:grid-cols-[264px_minmax(0,1fr)]">
       {/* Desktop & Tablet Sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col justify-between border-r border-line bg-surface px-3 py-5 md:flex lg:px-4">
         <div className="space-y-6 overflow-y-auto">
@@ -191,7 +191,7 @@ export function AppShell({
       </aside>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-[1440px] pb-[calc(env(safe-area-inset-bottom)+11rem)] 3xl:max-w-[1600px] md:px-6 md:py-6 lg:px-8 2xl:px-10">
+      <main className="mx-auto w-full min-w-0 max-w-[1440px] pb-[calc(env(safe-area-inset-bottom)+11rem)] 3xl:max-w-[1600px] md:px-6 md:py-6 lg:px-8 2xl:px-10">
         <div className="px-4 pt-4 md:px-0 md:pt-0">
           <VerifyEmailBanner />
           <OfflineStatus />

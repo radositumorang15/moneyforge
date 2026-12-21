@@ -64,7 +64,7 @@ export function Landing() {
       </header>
 
       {/* Hero */}
-      <section className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-6 py-12 lg:grid-cols-2 lg:py-20">
+      <section className="mx-auto grid grid-cols-1 w-full max-w-6xl flex-1 items-center gap-12 px-6 py-12 lg:grid-cols-2 lg:py-20">
         <div>
           <span className="inline-flex h-7 items-center rounded-full bg-ember-500/10 px-3 text-caption font-medium text-accent">
             Gratis · Data pribadi terisolasi per akun
@@ -127,7 +127,7 @@ export function Landing() {
             Semua kebutuhan keuangan pribadi, satu aplikasi
           </h2>
         </div>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {FEATURES.map((f) => (
             <div
               key={f.title}

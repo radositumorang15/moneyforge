@@ -157,7 +157,7 @@ export function DcaPanel({
       )}
 
       {showForm && (
-        <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <form onSubmit={submit} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <input
             required
             placeholder="Nama pengingat (mis. DCA Bitcoin)"
