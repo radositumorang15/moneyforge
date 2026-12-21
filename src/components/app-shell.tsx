@@ -23,22 +23,27 @@ import {
 } from "lucide-react";
 import { useApp, type ClientUser } from "./providers";
 import { QuickAddModal } from "./quick-add-modal";
+import { VerifyEmailBanner } from "./verify-email-banner";
+import { OfflineStatus } from "./offline-status";
+import { PinLockScreen } from "./pin-lock";
+import { clearOfflineCaches } from "@/lib/offline-queue";
+import type { I18nKey } from "@/lib/i18n";
 
-const MAIN_NAV = [
-  { href: "/", label: "Beranda", icon: Wallet },
-  { href: "/transactions", label: "Transaksi", icon: ArrowLeftRight },
-  { href: "/reports", label: "Laporan", icon: PieChart },
-  { href: "/budgets", label: "Anggaran", icon: Target },
-  { href: "/investments", label: "Investasi", icon: TrendingUp },
+const MAIN_NAV: { href: string; labelKey: I18nKey; icon: typeof Wallet }[] = [
+  { href: "/", labelKey: "navHome", icon: Wallet },
+  { href: "/transactions", labelKey: "navTransactions", icon: ArrowLeftRight },
+  { href: "/reports", labelKey: "navReports", icon: PieChart },
+  { href: "/budgets", labelKey: "navBudgets", icon: Target },
+  { href: "/investments", labelKey: "navInvestments", icon: TrendingUp },
 ];
 
-const MANAGE_NAV = [
-  { href: "/wallets", label: "Dompet", icon: CreditCard },
-  { href: "/bills", label: "Tagihan", icon: Receipt },
-  { href: "/debts", label: "Utang & Piutang", icon: Scale },
-  { href: "/notes", label: "Catatan", icon: BookOpen },
-  { href: "/categories", label: "Kategori", icon: Tag },
-  { href: "/settings", label: "Pengaturan", icon: Settings },
+const MANAGE_NAV: { href: string; labelKey: I18nKey; icon: typeof Wallet }[] = [
+  { href: "/wallets", labelKey: "navWallets", icon: CreditCard },
+  { href: "/bills", labelKey: "navBills", icon: Receipt },
+  { href: "/debts", labelKey: "navDebts", icon: Scale },
+  { href: "/notes", labelKey: "navNotes", icon: BookOpen },
+  { href: "/categories", labelKey: "navCategories", icon: Tag },
+  { href: "/settings", labelKey: "navSettings", icon: Settings },
 ];
 
 export function AppShell({
@@ -50,7 +55,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { setUser, openQuickAdd, privacyMode, togglePrivacy } = useApp();
+  const { setUser, openQuickAdd, privacyMode, togglePrivacy, t } = useApp();
 
   useEffect(() => {
     setUser(initialUser);
@@ -58,6 +63,7 @@ export function AppShell({
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
+    await clearOfflineCaches();
     setUser(null);
     router.push("/login");
     router.refresh();
@@ -80,12 +86,12 @@ export function AppShell({
               <p className="text-lg font-semibold leading-none tracking-[-0.02em]">
                 Duitku
               </p>
-              <p className="mt-0.5 text-[11px] text-text-2">Keuangan Pribadi</p>
+              <p className="mt-0.5 text-[11px] text-text-2">{t("tagline")}</p>
             </div>
           </Link>
 
           {/* Main Navigation */}
-          <nav aria-label="Menu utama" className="space-y-1">
+          <nav aria-label={t("mainMenu")} className="space-y-1">
             {MAIN_NAV.map((item) => {
               const Icon = item.icon;
               const active =
@@ -97,7 +103,7 @@ export function AppShell({
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  title={item.label}
+                  title={t(item.labelKey)}
                   className={`flex h-11 items-center justify-center gap-3 rounded-full px-3 text-sm font-medium transition lg:justify-start ${
                     active
                       ? "bg-ink text-on-ink dark:bg-white dark:text-ink"
@@ -105,7 +111,7 @@ export function AppShell({
                   }`}
                 >
                   <Icon className="size-5 shrink-0" strokeWidth={1.75} />
-                  <span className="hidden lg:inline">{item.label}</span>
+                  <span className="hidden lg:inline">{t(item.labelKey)}</span>
                 </Link>
               );
             })}
@@ -114,9 +120,9 @@ export function AppShell({
           {/* Kelola Section */}
           <div>
             <p className="mb-2 hidden px-3 text-[11px] font-semibold uppercase tracking-wider text-text-2 lg:block">
-              Kelola
+              {t("manage")}
             </p>
-            <nav aria-label="Menu kelola" className="space-y-1">
+            <nav aria-label={t("manageMenu")} className="space-y-1">
               {MANAGE_NAV.map((item) => {
                 const Icon = item.icon;
                 const active = pathname.startsWith(item.href);
@@ -125,7 +131,7 @@ export function AppShell({
                     key={item.href}
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    title={item.label}
+                    title={t(item.labelKey)}
                     className={`flex h-10 items-center justify-center gap-3 rounded-full px-3 text-sm font-medium transition lg:justify-start ${
                       active
                         ? "bg-ember-100 text-ember-700 dark:bg-ember-950 dark:text-ember-300"
@@ -133,7 +139,7 @@ export function AppShell({
                     }`}
                   >
                     <Icon className="size-4.5 shrink-0" strokeWidth={1.75} />
-                    <span className="hidden lg:inline">{item.label}</span>
+                    <span className="hidden lg:inline">{t(item.labelKey)}</span>
                   </Link>
                 );
               })}
@@ -145,21 +151,21 @@ export function AppShell({
         <div className="space-y-2 border-t border-line pt-4">
           <button
             type="button"
-            aria-label="Tambah transaksi"
+            aria-label={t("addTransaction")}
             onClick={() => openQuickAdd("expense")}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-4 text-sm font-semibold text-on-ink transition active:scale-[0.98] dark:bg-white dark:text-ink"
           >
             <Plus className="size-5 shrink-0" />
-            <span className="hidden lg:inline">Tambah transaksi</span>
+            <span className="hidden lg:inline">{t("addTransaction")}</span>
           </button>
 
           <div className="flex items-center justify-center gap-1 lg:justify-between lg:px-1">
             <button
               type="button"
               onClick={togglePrivacy}
-              aria-label={privacyMode ? "Tampilkan nominal" : "Sembunyikan nominal"}
+              aria-label={privacyMode ? t("showAmounts") : t("hideAmounts")}
               aria-pressed={privacyMode}
-              title={privacyMode ? "Tampilkan nominal" : "Sembunyikan nominal"}
+              title={privacyMode ? t("showAmounts") : t("hideAmounts")}
               className="flex h-10 items-center gap-2 rounded-full px-2.5 text-xs font-medium text-text-2 hover:bg-surface-2 hover:text-text"
             >
               {privacyMode ? (
@@ -168,14 +174,14 @@ export function AppShell({
                 <Eye className="size-4" />
               )}
               <span className="hidden lg:inline">
-                {privacyMode ? "Privasi Aktif" : "Privasi"}
+                {privacyMode ? t("privacyActive") : t("privacy")}
               </span>
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              aria-label="Keluar dari akun"
-              title="Keluar"
+              aria-label={t("logoutAccount")}
+              title={t("logout")}
               className="grid size-10 place-items-center rounded-full text-text-2 hover:bg-negative/10 hover:text-negative"
             >
               <LogOut className="size-4" />
@@ -186,6 +192,10 @@ export function AppShell({
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-[1440px] pb-[calc(env(safe-area-inset-bottom)+11rem)] 3xl:max-w-[1600px] md:px-6 md:py-6 lg:px-8 2xl:px-10">
+        <div className="px-4 pt-4 md:px-0 md:pt-0">
+          <VerifyEmailBanner />
+          <OfflineStatus />
+        </div>
         {children}
       </main>
 
@@ -193,7 +203,7 @@ export function AppShell({
       <button
         type="button"
         onClick={() => openQuickAdd("expense")}
-        aria-label="Tambah transaksi baru"
+        aria-label={t("addTransaction")}
         className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+8.75rem)] z-40 grid size-14 place-items-center rounded-full bg-ink text-on-ink shadow-float transition active:scale-95 md:hidden dark:bg-white dark:text-ink"
       >
         <Plus className="size-6" strokeWidth={2.25} />
@@ -201,7 +211,7 @@ export function AppShell({
 
       {/* Mobile Floating Bottom Navigation. Dinaikkan 3rem dari bawah agar tidak tertutup badge "Powered by Netlify" (disisipkan Netlify, tidak bisa dihapus dari kode) di pojok kanan bawah. */}
       <nav
-        aria-label="Menu utama"
+        aria-label={t("mainMenu")}
         className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+3.75rem)] z-40 mx-auto flex h-16 max-w-md items-center justify-between rounded-full bg-neutral-100/90 px-2 shadow-float backdrop-blur-xl md:hidden dark:bg-neutral-900/90 dark:ring-1 dark:ring-white/10"
       >
         {MAIN_NAV.map((item) => {
@@ -214,7 +224,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
-              aria-label={item.label}
+              aria-label={t(item.labelKey)}
               aria-current={active ? "page" : undefined}
               className={`grid size-12 place-items-center rounded-full transition duration-200 ${
                 active
@@ -229,6 +239,7 @@ export function AppShell({
       </nav>
 
       <QuickAddModal />
+      <PinLockScreen />
     </div>
   );
 }

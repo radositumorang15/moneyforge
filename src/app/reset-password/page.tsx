@@ -35,8 +35,8 @@ function ResetPasswordForm() {
       setError("Tautan reset tidak valid: token tidak ditemukan. Minta tautan baru dari halaman lupa kata sandi.");
       return;
     }
-    if (password.length < 6) {
-      setError("Kata sandi baru minimal 6 karakter.");
+    if (password.length < 8) {
+      setError("Kata sandi baru minimal 8 karakter.");
       return;
     }
     if (password !== confirmPassword) {
@@ -133,9 +133,9 @@ function ResetPasswordForm() {
                     id="reset-password"
                     type={showPassword ? "text" : "password"}
                     required
-                    minLength={6}
+                    minLength={8}
                     autoComplete="new-password"
-                    placeholder="Minimal 6 karakter"
+                    placeholder="Minimal 8 karakter"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     aria-describedby="reset-password-hint"
@@ -152,7 +152,7 @@ function ResetPasswordForm() {
                   </button>
                 </div>
                 <p id="reset-password-hint" className="mt-1.5 text-xs text-text-2">
-                  Minimal 6 karakter. Agar lebih aman, gunakan 10+ karakter
+                  Minimal 8 karakter. Agar lebih aman, gunakan 10+ karakter
                   dengan kombinasi huruf besar, huruf kecil, angka, dan simbol.
                 </p>
               </div>
@@ -167,7 +167,7 @@ function ResetPasswordForm() {
                     id="reset-confirm"
                     type={showConfirm ? "text" : "password"}
                     required
-                    minLength={6}
+                    minLength={8}
                     autoComplete="new-password"
                     placeholder="Ulangi kata sandi baru"
                     value={confirmPassword}

@@ -92,8 +92,10 @@ type DashboardData = {
   unreadNotifications: number;
   notifications: {
     id: string;
+    kind: string;
     title: string;
     body: string;
+    link: string | null;
     readAt: string | null;
     createdAt: string;
   }[];
@@ -127,12 +129,22 @@ export function DashboardClient({
     if (refreshKey > 0) reload();
   }, [refreshKey, reload]);
 
-  async function markNotifsRead() {
-    setNotifOpen((o) => !o);
-    if (data.unreadNotifications > 0) {
-      await fetch("/api/notifications", { method: "POST" });
-      reload();
-    }
+  async function markAllNotifsRead() {
+    await fetch("/api/notifications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "mark_all_read" }),
+    }).catch(() => {});
+    reload();
+  }
+
+  async function markNotifRead(id: string) {
+    await fetch("/api/notifications", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "mark_read", id }),
+    }).catch(() => {});
+    reload();
   }
 
   const activeAmount =
@@ -179,30 +191,86 @@ export function DashboardClient({
             <div className="relative">
               <button
                 type="button"
-                onClick={markNotifsRead}
+                onClick={() => setNotifOpen((o) => !o)}
                 aria-label="Notifikasi"
                 className="glass relative grid size-10 place-items-center rounded-full text-white transition hover:bg-white/25"
               >
                 <Bell className="size-4.5" />
                 {data.unreadNotifications > 0 && (
-                  <span className="absolute top-2 right-2 size-2 rounded-full bg-white ring-2 ring-ember-700" />
+                  <span className="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-full bg-white px-1 text-[10px] font-bold text-ember-700 ring-2 ring-ember-700">
+                    {data.unreadNotifications > 99 ? "99+" : data.unreadNotifications}
+                  </span>
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 z-30 mt-2 w-72 rounded-card bg-surface p-4 text-text shadow-float ring-1 ring-line">
-                  <p className="text-sm font-semibold">Notifikasi</p>
+                <div className="absolute right-0 z-30 mt-2 w-80 max-w-[85vw] rounded-card bg-surface p-4 text-text shadow-float ring-1 ring-line">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">
+                      Notifikasi
+                      {data.unreadNotifications > 0
+                        ? ` (${data.unreadNotifications} belum dibaca)`
+                        : ""}
+                    </p>
+                    {data.unreadNotifications > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllNotifsRead}
+                        className="text-caption font-semibold text-accent"
+                      >
+                        Tandai semua terbaca
+                      </button>
+                    )}
+                  </div>
                   {data.notifications.length === 0 ? (
                     <p className="mt-2 text-caption text-text-2">
                       Belum ada peringatan anggaran atau tagihan.
                     </p>
                   ) : (
-                    <ul className="mt-2 max-h-60 space-y-2 overflow-y-auto">
-                      {data.notifications.map((n) => (
-                        <li key={n.id} className="rounded-tile bg-surface-2 p-2.5 text-xs">
-                          <p className="font-semibold">{n.title}</p>
-                          <p className="mt-0.5 text-text-2">{n.body}</p>
-                        </li>
-                      ))}
+                    <ul className="mt-2 max-h-72 space-y-2 overflow-y-auto">
+                      {data.notifications.map((n) => {
+                        const inner = (
+                          <>
+                            <p className="font-semibold">
+                              {!n.readAt && (
+                                <span className="mr-1.5 inline-block size-2 rounded-full bg-accent align-middle" />
+                              )}
+                              {n.title}
+                            </p>
+                            <p className="mt-0.5 text-text-2">{n.body}</p>
+                            <p className="mt-1 text-[11px] text-text-2">
+                              {formatRelativeDayID(n.createdAt)}
+                            </p>
+                          </>
+                        );
+                        const cls = `block w-full rounded-tile p-2.5 text-left text-xs ${
+                          n.readAt ? "bg-surface-2 opacity-75" : "bg-surface-2 ring-1 ring-accent/40"
+                        }`;
+                        return (
+                          <li key={n.id}>
+                            {n.link ? (
+                              <Link
+                                href={n.link}
+                                className={cls}
+                                onClick={() => {
+                                  if (!n.readAt) markNotifRead(n.id);
+                                }}
+                              >
+                                {inner}
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                className={cls}
+                                onClick={() => {
+                                  if (!n.readAt) markNotifRead(n.id);
+                                }}
+                              >
+                                {inner}
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -312,6 +380,21 @@ export function DashboardClient({
             Transfer
           </button>
         </div>
+        {/* Pemasukan vs pengeluaran periode ini (keduanya tampil) */}
+        <div className="mt-4 grid grid-cols-3 gap-2.5">
+          <div className="glass rounded-tile p-3">
+            <p className="text-caption text-white/75">Pemasukan</p>
+            <Money value={data.currentMonth.income} currency={currency} className="mt-0.5 block text-sm font-semibold" />
+          </div>
+          <div className="glass rounded-tile p-3">
+            <p className="text-caption text-white/75">Pengeluaran</p>
+            <Money value={data.currentMonth.expense} currency={currency} className="mt-0.5 block text-sm font-semibold" />
+          </div>
+          <div className="glass rounded-tile p-3">
+            <p className="text-caption text-white/75">Selisih</p>
+            <Money value={data.currentMonth.net} currency={currency} showPlus className="mt-0.5 block text-sm font-semibold" />
+          </div>
+        </div>
       </section>
 
       {/* RIGHT COLUMN ON DESKTOP: Matte Black Wallet Card + Recent Transactions */}
@@ -378,7 +461,7 @@ export function DashboardClient({
             </div>
           ) : (
             <ul className="divide-y divide-line">
-              {data.recentTransactions.slice(0, 6).map((t) => {
+              {data.recentTransactions.slice(0, 5).map((t) => {
                 const isExpense = t.type === "expense";
                 const isIncome = t.type === "income";
                 return (
@@ -558,6 +641,13 @@ export function DashboardClient({
                         style={{ width: `${Math.min(100, b.pct)}%` }}
                       />
                     </div>
+                    <p className={`text-caption tabular ${b.remaining < 0 ? "font-medium text-negative" : "text-text-2"}`}>
+                      {b.remaining >= 0 ? (
+                        <>Sisa <Money value={b.remaining} currency={currency} className="font-medium" /> ({Math.round(b.pct)}% terpakai)</>
+                      ) : (
+                        <>Melewati batas <Money value={Math.abs(b.remaining)} currency={currency} className="font-medium" /> ({Math.round(b.pct)}% terpakai)</>
+                      )}
+                    </p>
                   </div>
                 );
               })}
