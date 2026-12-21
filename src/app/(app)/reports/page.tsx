@@ -89,7 +89,7 @@ function BreakdownSection({
         </p>
       ) : (
         <>
-          <div className="h-52 w-full">
+          <div className="h-52 w-full min-w-0 overflow-hidden">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={items} dataKey="value" nameKey="name" innerRadius={52} outerRadius={80} paddingAngle={2}>
@@ -296,7 +296,7 @@ export default function ReportsPage() {
         </div>
       </section>
 
-      <div className="relative -mt-6 grid gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
+      <div className="relative -mt-6 grid grid-cols-1 gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
         {loadError && (
           <div className="rounded-tile bg-negative/10 p-6 text-center text-sm text-negative lg:col-span-12" role="alert">
             <p>{loadError}</p>
@@ -310,7 +310,7 @@ export default function ReportsPage() {
         {ms && !rangeMode && (
           <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-12 dark:md:border dark:md:border-line">
             <h2 className="mb-3 text-lg font-semibold">Ringkasan {ms.label}</h2>
-            <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
               <p className="rounded-tile bg-surface-2 p-3.5">
                 Pemasukan <Money value={ms.income} className="font-semibold" />{" "}
                 <span className={ms.incomeDeltaPct >= 0 ? "text-positive" : "text-negative"}>
@@ -351,7 +351,7 @@ export default function ReportsPage() {
             <div className="h-64 w-full animate-pulse rounded-tile bg-surface-2" aria-label="Memuat grafik tren" />
           ) : (
             <>
-              <div className="h-64 w-full">
+              <div className="h-64 w-full min-w-0 overflow-hidden">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={monthly}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -376,7 +376,7 @@ export default function ReportsPage() {
                 </p>
               )}
               {/* Tabel arus kas bulanan + rasio tabungan */}
-              <div className="mt-5 overflow-x-auto">
+              <div className="mt-5 max-w-full overflow-x-auto">
                 <table className="w-full min-w-[520px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-line text-caption text-text-2">
