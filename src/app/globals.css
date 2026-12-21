@@ -124,8 +124,41 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-body {
-  overflow-x: hidden;
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+  /* Akar overflow mobile: item grid/flex secara bawaan tidak boleh
+     menyusut di bawah lebar min-content isinya (tabel, grafik, baris
+     tombol), sehingga kolom melebar melewati viewport. Izinkan menyusut;
+     utilitas min-w-* eksplisit tetap menang karena layer utilities. */
+  .grid > *,
+  .flex > * {
+    min-width: 0;
+  }
+  img,
+  svg,
+  video,
+  canvas {
+    max-width: 100%;
+  }
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+  /* Teks panjang (email, nama merchant, catatan) tidak mendorong layout. */
+  p,
+  h1,
+  h2,
+  h3,
+  li,
+  td,
+  th {
+    overflow-wrap: break-word;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

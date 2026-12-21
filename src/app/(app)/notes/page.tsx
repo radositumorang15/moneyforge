@@ -197,7 +197,7 @@ export default function NotesPage() {
         </p>
       </section>
 
-      <div className="relative -mt-6 grid gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
+      <div className="relative -mt-6 grid grid-cols-1 gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
         <section className="space-y-3 lg:col-span-8">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-text-2" />
@@ -217,7 +217,7 @@ export default function NotesPage() {
                 : `Tidak ada catatan yang cocok dengan "${search}". Coba kata kunci lain.`}
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {visibleNotes.map((n) => (
                 <article
                   key={n.id}

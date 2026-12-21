@@ -50,7 +50,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-2">
+    <div className="grid grid-cols-1 min-h-dvh lg:grid-cols-2">
       {/* Left Hero Panel (exact DESIGN.md & screenshot aesthetic) */}
       <div className="relative flex flex-col justify-between overflow-hidden bg-hero px-6 pt-[calc(env(safe-area-inset-top)+2rem)] pb-10 text-white lg:p-12">
         <Link href="/" className="flex w-fit items-center gap-2.5" aria-label="Duitku — kembali ke beranda">

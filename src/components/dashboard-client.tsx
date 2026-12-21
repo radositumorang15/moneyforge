@@ -164,7 +164,7 @@ export function DashboardClient({
     .toUpperCase();
 
   return (
-    <div className="grid gap-0 md:gap-5 lg:grid-cols-12 lg:gap-6">
+    <div className="grid grid-cols-1 gap-0 md:gap-5 lg:grid-cols-12 lg:gap-6">
       {/* HERO SECTION (Top on mobile, 8 cols on desktop) */}
       <section className="relative isolate overflow-hidden rounded-b-sheet bg-hero px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-12 text-white md:rounded-sheet md:p-7 lg:col-span-8 lg:p-8">
         {/* Top bar: Avatar + Greeting + Bell */}
