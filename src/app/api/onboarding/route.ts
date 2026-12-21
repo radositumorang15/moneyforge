@@ -4,13 +4,18 @@ import { eq } from "drizzle-orm";
 import { db, sqlClient } from "@/db";
 import { users, wallets, portfolios } from "@/db/schema";
 import { getSessionUser, seedDefaultCategories } from "@/lib/auth";
+import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from "@/lib/format";
 
 const onboardingSchema = z.object({
   currency: z.enum(["IDR", "USD", "SGD", "MYR"]).default("IDR"),
-  monthStartDay: z.number().int().min(1).max(31).default(1),
+  monthStartDay: z.number().int().min(1).max(28).default(1),
   walletName: z.string().trim().min(1, "Nama dompet wajib diisi").max(60),
   walletType: z.enum(["cash", "bank", "ewallet", "credit_card", "other"]).default("bank"),
   openingBalance: z.number().min(0).default(0),
+  // Kategori bawaan yang dipilih pengguna (FR-A3). Tidak dikirim =
+  // semua kategori bawaan; array kosong = tidak ada kategori bawaan.
+  expenseCategories: z.array(z.string().max(60)).max(20).optional(),
+  incomeCategories: z.array(z.string().max(60)).max(20).optional(),
 });
 
 export async function POST(req: Request) {
@@ -27,10 +32,26 @@ export async function POST(req: Request) {
       );
     }
 
-    const { currency, monthStartDay, walletName, walletType, openingBalance } = parsed.data;
+    const {
+      currency, monthStartDay, walletName, walletType, openingBalance,
+      expenseCategories, incomeCategories,
+    } = parsed.data;
 
-    // Kategori bawaan (idempoten: onConflictDoNothing di seed).
-    await seedDefaultCategories(user.id);
+    // Kategori bawaan sesuai pilihan pengguna (idempoten).
+    // Nama divalidasi terhadap daftar bawaan agar tidak bisa menyisipkan
+    // kategori arbitrer lewat onboarding.
+    if (expenseCategories === undefined && incomeCategories === undefined) {
+      await seedDefaultCategories(user.id);
+    } else {
+      const expNames = new Set(DEFAULT_EXPENSE_CATEGORIES.map((c) => c.name));
+      const incNames = new Set(DEFAULT_INCOME_CATEGORIES.map((c) => c.name));
+      const chosenExp = (expenseCategories ?? []).filter((n) => expNames.has(n));
+      const chosenInc = (incomeCategories ?? []).filter((n) => incNames.has(n));
+      await seedDefaultCategories(user.id, {
+        expense: chosenExp,
+        income: chosenInc,
+      });
+    }
 
     // Dompet pertama: hanya buat bila user belum punya dompet, agar
     // percobaan ulang onboarding tidak menggandakan dompet.
