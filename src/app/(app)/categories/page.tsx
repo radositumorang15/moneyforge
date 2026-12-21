@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Plus, Archive, Pencil, X } from "lucide-react";
+import { Plus, Archive, ArchiveRestore, Pencil, X, ChevronUp, ChevronDown } from "lucide-react";
 import { CategoryIcon } from "@/components/category-icon";
 import { CATEGORY_PALETTE } from "@/lib/format";
+import { useApp } from "@/components/providers";
 
-type Cat = { id: string; type: "income" | "expense"; name: string; icon: string; color: string };
+type Cat = { id: string; type: "income" | "expense"; name: string; icon: string; color: string; parentId?: string | null; sortOrder?: number };
 
 const ICON_OPTIONS = [
   "UtensilsCrossed",
@@ -25,16 +26,21 @@ const ICON_OPTIONS = [
 ];
 
 export default function CategoriesPage() {
+  const { t } = useApp();
   const [cats, setCats] = useState<Cat[]>([]);
+  const [archivedCats, setArchivedCats] = useState<Cat[]>([]);
+  const [pageError, setPageError] = useState("");
   const [loading, setLoading] = useState(true);
   const [type, setType] = useState<"expense" | "income">("expense");
   const [name, setName] = useState("");
+  const [parentId, setParentId] = useState("");
   const [icon, setIcon] = useState("Tag");
   const [color, setColor] = useState<string>(CATEGORY_PALETTE[0]);
 
   // Dialog edit kategori
   const [editCat, setEditCat] = useState<Cat | null>(null);
   const [editName, setEditName] = useState("");
+  const [editParentId, setEditParentId] = useState("");
   const [editIcon, setEditIcon] = useState("Tag");
   const [editColor, setEditColor] = useState<string>(CATEGORY_PALETTE[0]);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -42,10 +48,11 @@ export default function CategoriesPage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/categories");
+      const res = await fetch("/api/categories?archived=1");
       if (res.ok) {
         const data = await res.json();
         setCats(data.categories ?? []);
+        setArchivedCats(data.archivedCategories ?? []);
       }
     } finally {
       setLoading(false);
@@ -59,18 +66,26 @@ export default function CategoriesPage() {
   async function addCategory(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    await fetch("/api/categories", {
+    setPageError("");
+    const res = await fetch("/api/categories", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type, name: name.trim(), icon, color }),
+      body: JSON.stringify({ type, name: name.trim(), icon, color, parentId: parentId || null }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setPageError(data.error || "Gagal menyimpan kategori.");
+      return;
+    }
     setName("");
+    setParentId("");
     load();
   }
 
   function openEdit(c: Cat) {
     setEditCat(c);
     setEditName(c.name);
+    setEditParentId(c.parentId ?? "");
     setEditIcon(c.icon);
     setEditColor(c.color);
     setEditError("");
@@ -90,6 +105,7 @@ export default function CategoriesPage() {
           name: editName.trim(),
           icon: editIcon,
           color: editColor,
+          parentId: editParentId || null,
         }),
       });
       if (!res.ok) {
@@ -107,17 +123,72 @@ export default function CategoriesPage() {
   }
 
   async function removeCat(id: string) {
-    if (!confirm("Arsipkan kategori ini?")) return;
-    await fetch(`/api/categories?id=${id}`, { method: "DELETE" });
+    if (!confirm("Arsipkan kategori ini? Subkategorinya menjadi kategori utama.")) return;
+    const res = await fetch(`/api/categories?id=${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setPageError(data.error || "Gagal mengarsipkan kategori.");
+      return;
+    }
     load();
   }
 
-  const filtered = cats.filter((c) => c.type === type);
+  async function restoreCat(id: string) {
+    const res = await fetch("/api/categories", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, archived: false }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setPageError(data.error || "Gagal memulihkan kategori.");
+      return;
+    }
+    load();
+  }
+
+  // Urutan tampil: induk diikuti subkategorinya, masing-masing urut sortOrder.
+  const ordered = (() => {
+    const typed = cats.filter((c) => c.type === type);
+    const roots = typed.filter((c) => !c.parentId);
+    const out: Cat[] = [];
+    for (const root of roots) {
+      out.push(root);
+      out.push(...typed.filter((c) => c.parentId === root.id));
+    }
+    // Subkategori yatim (induk terarsip) tetap tampil.
+    for (const c of typed) if (!out.includes(c)) out.push(c);
+    return out;
+  })();
+
+  async function moveCat(cat: Cat, dir: -1 | 1) {
+    const siblings = cats.filter(
+      (c) => c.type === cat.type && (c.parentId ?? null) === (cat.parentId ?? null)
+    );
+    const idx = siblings.findIndex((c) => c.id === cat.id);
+    const swap = idx + dir;
+    if (idx < 0 || swap < 0 || swap >= siblings.length) return;
+    const ids = siblings.map((c) => c.id);
+    [ids[idx], ids[swap]] = [ids[swap], ids[idx]];
+    const res = await fetch("/api/categories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "reorder", ids }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setPageError(data.error || "Gagal mengubah urutan kategori.");
+      return;
+    }
+    load();
+  }
+
+  const filtered = ordered;
 
   return (
     <div className="space-y-0 md:space-y-6">
       <section className="rounded-b-sheet bg-hero px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-10 text-white md:rounded-sheet md:p-8">
-        <h1 className="text-2xl font-semibold lg:text-3xl">Kategori</h1>
+        <h1 className="text-2xl font-semibold lg:text-3xl">{t("categoriesTitle")}</h1>
         <p className="mt-0.5 text-sm text-white/80">
           Kelola kategori pemasukan dan pengeluaran pribadimu
         </p>
@@ -157,7 +228,7 @@ export default function CategoriesPage() {
           {filtered.map((c) => (
             <div
               key={c.id}
-              className="flex items-center justify-between rounded-tile bg-surface-2 p-4 md:bg-surface md:shadow-card dark:md:border dark:md:border-line"
+              className={`flex items-center justify-between rounded-tile bg-surface-2 p-4 md:bg-surface md:shadow-card dark:md:border dark:md:border-line ${c.parentId ? "ml-6 border-l-2 border-l-accent/40" : ""}`}
             >
               <div className="flex items-center gap-3">
                 <span
@@ -169,6 +240,12 @@ export default function CategoriesPage() {
                 <span className="text-sm font-medium">{c.name}</span>
               </div>
               <div className="flex shrink-0 gap-1">
+                <button type="button" onClick={() => moveCat(c, -1)} aria-label={`Naikkan urutan ${c.name}`} title="Naikkan urutan" className="grid size-8 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text">
+                  <ChevronUp className="size-3.5" />
+                </button>
+                <button type="button" onClick={() => moveCat(c, 1)} aria-label={`Turunkan urutan ${c.name}`} title="Turunkan urutan" className="grid size-8 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text">
+                  <ChevronDown className="size-3.5" />
+                </button>
                 <button
                   type="button"
                   onClick={() => openEdit(c)}
@@ -202,6 +279,16 @@ export default function CategoriesPage() {
               onChange={(e) => setName(e.target.value)}
               className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base"
             />
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Kategori induk (opsional)</span>
+              <select value={parentId} onChange={(e) => setParentId(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-base">
+                <option value="">Tanpa induk (kategori utama)</option>
+                {cats.filter((c) => c.type === type && !c.parentId).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </label>
+            {pageError && <p className="text-caption font-medium text-negative" role="alert">{pageError}</p>}
             <div>
               <p className="mb-1.5 text-label text-text-2">Warna</p>
               <div className="flex flex-wrap gap-2">
@@ -250,6 +337,28 @@ export default function CategoriesPage() {
         </section>
       </div>
 
+      {archivedCats.length > 0 && (
+        <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card dark:md:border dark:md:border-line">
+          <h2 className="mb-3 text-lg font-semibold">Kategori Terarsip</h2>
+          <ul className="divide-y divide-line">
+            {archivedCats.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3 py-3">
+                <span className="flex items-center gap-3 text-sm">
+                  <span className="grid size-9 place-items-center rounded-full bg-surface-2" style={{ color: c.color }}>
+                    <CategoryIcon name={c.icon} className="size-4" />
+                  </span>
+                  {c.name}
+                  <span className="text-caption text-text-2">{c.type === "expense" ? "Pengeluaran" : "Pemasukan"}</span>
+                </span>
+                <button type="button" onClick={() => restoreCat(c.id)} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-xs font-semibold text-text">
+                  <ArchiveRestore className="size-3.5" /> Pulihkan
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {editCat && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
@@ -287,6 +396,15 @@ export default function CategoriesPage() {
                 className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base focus:border-accent focus:outline-none"
               />
             </div>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Kategori induk</span>
+              <select value={editParentId} onChange={(e) => setEditParentId(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-base">
+                <option value="">Tanpa induk (kategori utama)</option>
+                {cats.filter((c) => c.type === editCat.type && !c.parentId && c.id !== editCat.id).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </label>
             <div>
               <p className="mb-1.5 text-label text-text-2">Warna</p>
               <div className="flex flex-wrap gap-2">
