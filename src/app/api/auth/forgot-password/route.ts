@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { users, passwordResetTokens } from "@/db/schema";
 import { hashToken } from "@/lib/auth";
+import { checkAuthRateLimit, rateLimitResponse } from "@/server/services/rate-limit";
 
 const schema = z.object({
   email: z.string().trim().email().toLowerCase(),
@@ -67,6 +68,15 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ ok: true, message: GENERIC_MESSAGE });
   }
+
+  const limited = await checkAuthRateLimit({
+    bucket: "forgot-password",
+    req,
+    identifier: parsed.data.email,
+    limit: 5,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!limited.allowed) return rateLimitResponse(limited);
 
   try {
     const [user] = await db

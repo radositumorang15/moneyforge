@@ -10,6 +10,7 @@ import {
   Wallet,
   CreditCard,
   Pencil,
+  ArchiveRestore,
   X,
 } from "lucide-react";
 import { Money } from "@/components/money";
@@ -22,6 +23,7 @@ type WalletRow = {
   balance: number;
   includeInTotal: boolean;
   creditLimit: number | null;
+  statementDay: number | null;
   dueDay: number | null;
   cardLast4: string | null;
   accountNumber?: string | null;
@@ -41,6 +43,7 @@ const inputCls =
 export default function WalletsPage() {
   const { triggerRefresh } = useApp();
   const [wallets, setWallets] = useState<WalletRow[]>([]);
+  const [archivedWallets, setArchivedWallets] = useState<WalletRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [name, setName] = useState("");
@@ -48,12 +51,17 @@ export default function WalletsPage() {
   const [openingBalance, setOpeningBalance] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [includeInTotal, setIncludeInTotal] = useState(true);
+  const [creditLimit, setCreditLimit] = useState("");
+  const [statementDay, setStatementDay] = useState("");
+  const [dueDay, setDueDay] = useState("");
+  const [addError, setAddError] = useState("");
   const [saving, setSaving] = useState(false);
 
   // Dialog rekonsiliasi (pengganti prompt)
   const [reconcileWallet, setReconcileWallet] = useState<WalletRow | null>(null);
   const [actualBalance, setActualBalance] = useState("");
   const [savingReconcile, setSavingReconcile] = useState(false);
+  const [reconcileError, setReconcileError] = useState("");
 
   // Dialog edit dompet
   const [editWallet, setEditWallet] = useState<WalletRow | null>(null);
@@ -62,6 +70,9 @@ export default function WalletsPage() {
   const [editAccountNumber, setEditAccountNumber] = useState("");
   const [editCardLast4, setEditCardLast4] = useState("");
   const [editInclude, setEditInclude] = useState(true);
+  const [editCreditLimit, setEditCreditLimit] = useState("");
+  const [editStatementDay, setEditStatementDay] = useState("");
+  const [editDueDay, setEditDueDay] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState("");
 
@@ -69,10 +80,11 @@ export default function WalletsPage() {
     setLoading(true);
     setLoadError("");
     try {
-      const res = await fetch("/api/wallets");
+      const res = await fetch("/api/wallets?archived=1");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setWallets(data.wallets ?? []);
+      setArchivedWallets(data.archivedWallets ?? []);
     } catch {
       setLoadError("Gagal memuat daftar dompet. Periksa koneksi lalu coba lagi.");
     } finally {
@@ -87,9 +99,14 @@ export default function WalletsPage() {
   async function addWallet(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
+    setAddError("");
+    if (type === "credit_card" && creditLimit && Number(creditLimit) < 0) {
+      setAddError("Limit kartu kredit tidak boleh negatif.");
+      return;
+    }
     setSaving(true);
     try {
-      await fetch("/api/wallets", {
+      const res = await fetch("/api/wallets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -98,13 +115,28 @@ export default function WalletsPage() {
           openingBalance: Number(openingBalance) || 0,
           includeInTotal,
           accountNumber: accountNumber.trim() || null,
+          creditLimit:
+            type === "credit_card" && creditLimit ? Number(creditLimit) : null,
+          statementDay:
+            type === "credit_card" && statementDay ? Number(statementDay) : null,
+          dueDay: type === "credit_card" && dueDay ? Number(dueDay) : null,
         }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setAddError(data.error || "Gagal menambah dompet.");
+        return;
+      }
       setName("");
       setOpeningBalance("");
       setAccountNumber("");
+      setCreditLimit("");
+      setStatementDay("");
+      setDueDay("");
       triggerRefresh();
       load();
+    } catch {
+      setAddError("Terjadi kesalahan jaringan.");
     } finally {
       setSaving(false);
     }
@@ -116,15 +148,24 @@ export default function WalletsPage() {
     const num = Number(actualBalance);
     if (actualBalance.trim() === "" || Number.isNaN(num)) return;
     setSavingReconcile(true);
+    setReconcileError("");
     try {
-      await fetch(`/api/wallets/${reconcileWallet.id}`, {
+      const res = await fetch(`/api/wallets/${reconcileWallet.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reconcileBalance: num }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setReconcileError(data.error || "Gagal melakukan rekonsiliasi saldo.");
+        return;
+      }
       setReconcileWallet(null);
+      setActualBalance("");
       triggerRefresh();
       load();
+    } catch {
+      setReconcileError("Terjadi kesalahan jaringan saat rekonsiliasi.");
     } finally {
       setSavingReconcile(false);
     }
@@ -137,6 +178,9 @@ export default function WalletsPage() {
     setEditAccountNumber(w.accountNumber ?? "");
     setEditCardLast4(w.cardLast4 ?? "");
     setEditInclude(w.includeInTotal);
+    setEditCreditLimit(w.creditLimit != null ? String(Math.round(w.creditLimit)) : "");
+    setEditStatementDay(w.statementDay != null ? String(w.statementDay) : "");
+    setEditDueDay(w.dueDay != null ? String(w.dueDay) : "");
     setEditError("");
   }
 
@@ -159,6 +203,16 @@ export default function WalletsPage() {
           includeInTotal: editInclude,
           cardLast4: editCardLast4 || null,
           accountNumber: editAccountNumber.trim() || null,
+          creditLimit:
+            editType === "credit_card" && editCreditLimit
+              ? Number(editCreditLimit)
+              : null,
+          statementDay:
+            editType === "credit_card" && editStatementDay
+              ? Number(editStatementDay)
+              : null,
+          dueDay:
+            editType === "credit_card" && editDueDay ? Number(editDueDay) : null,
         }),
       });
       if (!res.ok) {
@@ -174,6 +228,21 @@ export default function WalletsPage() {
     } finally {
       setSavingEdit(false);
     }
+  }
+
+  async function restoreWallet(w: WalletRow) {
+    const res = await fetch(`/api/wallets/${w.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archived: false }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setLoadError(data.error || "Gagal memulihkan dompet.");
+      return;
+    }
+    triggerRefresh();
+    load();
   }
 
   async function archiveWallet(w: WalletRow) {
@@ -267,6 +336,7 @@ export default function WalletsPage() {
                           type="button"
                           onClick={() => {
                             setReconcileWallet(w);
+                            setReconcileError("");
                             setActualBalance(String(Math.round(w.balance)));
                           }}
                           title="Rekonsiliasi saldo"
@@ -301,12 +371,66 @@ export default function WalletsPage() {
                     <p className="mt-3 text-xs tabular tracking-widest text-white/50">
                       {w.accountNumber ? `No. rek. ${w.accountNumber}` : `•••• ${w.cardLast4 ?? "0000"}`}
                     </p>
+                    {w.type === "credit_card" && (
+                      <div className="mt-3 space-y-1.5 text-xs text-white/80">
+                        <p>
+                          Tagihan berjalan:{" "}
+                          <Money value={Math.max(0, -w.balance)} className="font-semibold text-white" />
+                          {w.creditLimit != null && (
+                            <>
+                              {" "}dari limit{" "}
+                              <Money value={w.creditLimit} className="font-semibold text-white" />
+                              {" "}(sisa limit{" "}
+                              <Money value={Math.max(0, w.creditLimit + Math.min(0, w.balance))} className="font-semibold text-white" />)
+                            </>
+                          )}
+                        </p>
+                        {w.creditLimit != null && w.creditLimit > 0 && (
+                          <div className="h-1.5 overflow-hidden rounded-full bg-white/15">
+                            <div
+                              className={`h-full rounded-full ${-w.balance / w.creditLimit >= 0.9 ? "bg-negative" : -w.balance / w.creditLimit >= 0.7 ? "bg-warning" : "bg-positive"}`}
+                              style={{ width: `${Math.min(100, Math.max(0, (-w.balance / w.creditLimit) * 100))}%` }}
+                            />
+                          </div>
+                        )}
+                        <p>
+                          {w.statementDay ? `Tanggal cetak tagihan: ${w.statementDay}` : "Tanggal cetak tagihan belum diatur"}
+                          {" · "}
+                          {w.dueDay ? `Jatuh tempo: tanggal ${w.dueDay}` : "Jatuh tempo belum diatur"}
+                        </p>
+                        <p className="text-white/60">
+                          Saldo minus berarti tagihan yang harus dibayar; catat
+                          pembayaran sebagai transfer dari dompet lain ke kartu ini.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
           )}
         </section>
+
+        {archivedWallets.length > 0 && (
+          <section className="space-y-3 lg:col-span-8">
+            <h2 className="text-lg font-semibold">Dompet Terarsip</h2>
+            <ul className="divide-y divide-line rounded-tile bg-surface-2 px-4 md:bg-surface md:shadow-card dark:md:border dark:md:border-line">
+              {archivedWallets.map((w) => (
+                <li key={w.id} className="flex items-center justify-between gap-3 py-3.5">
+                  <div>
+                    <p className="text-sm font-semibold">{w.name}</p>
+                    <p className="text-caption text-text-2">
+                      {TYPE_LABELS[w.type]} · saldo <Money value={w.balance} className="text-text" />
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => restoreWallet(w)} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-xs font-semibold text-text md:bg-surface-2">
+                    <ArchiveRestore className="size-3.5" /> Pulihkan
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-4 dark:md:border dark:md:border-line">
           <h2 className="mb-4 text-lg font-semibold">Tambah Dompet</h2>
@@ -348,6 +472,48 @@ export default function WalletsPage() {
               onChange={(e) => setAccountNumber(e.target.value)}
               className={`${inputCls} tabular`}
             />
+            {type === "credit_card" && (
+              <>
+                <input
+                  type="number"
+                  min={0}
+                  aria-label="Limit kartu kredit (Rp)"
+                  placeholder="Limit kartu kredit (Rp)"
+                  value={creditLimit}
+                  onChange={(e) => setCreditLimit(e.target.value)}
+                  className={`${inputCls} tabular`}
+                />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    aria-label="Tanggal cetak tagihan"
+                    placeholder="Tgl cetak (1-31)"
+                    value={statementDay}
+                    onChange={(e) => setStatementDay(e.target.value)}
+                    className={`${inputCls} tabular`}
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    aria-label="Tanggal jatuh tempo"
+                    placeholder="Jatuh tempo (1-31)"
+                    value={dueDay}
+                    onChange={(e) => setDueDay(e.target.value)}
+                    className={`${inputCls} tabular`}
+                  />
+                </div>
+                <p className="text-caption text-text-2">
+                  Saldo awal kartu kredit: isi negatif bila sudah ada tagihan
+                  (mis. -1500000), atau 0 bila belum ada tagihan.
+                </p>
+              </>
+            )}
+            {addError && (
+              <p className="text-caption font-medium text-negative" role="alert">{addError}</p>
+            )}
             <label className="flex items-center gap-2 text-sm text-text-2">
               <input
                 type="checkbox"
@@ -428,10 +594,15 @@ export default function WalletsPage() {
                 className={`${inputCls} tabular`}
               />
               <p className="mt-1.5 text-caption text-text-2">
-                Selisih akan dicatat sebagai transaksi penyesuaian agar saldo aplikasi
-                sama dengan saldo aktual.
+                Selisih akan dicatat sebagai transaksi penyesuaian terpisah agar saldo
+                aplikasi sama dengan saldo aktual, tanpa masuk laporan dan anggaran.
               </p>
             </div>
+            {reconcileError && (
+              <p className="rounded-tile bg-negative/10 px-4 py-3 text-sm text-negative" role="alert">
+                {reconcileError}
+              </p>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"
@@ -531,6 +702,56 @@ export default function WalletsPage() {
                 className={`${inputCls} tabular`}
               />
             </div>
+            {editType === "credit_card" && (
+              <>
+                <div>
+                  <label htmlFor="edit-wallet-limit" className="mb-1 block text-label text-text-2">
+                    Limit kartu kredit (Rp)
+                  </label>
+                  <input
+                    id="edit-wallet-limit"
+                    type="number"
+                    min={0}
+                    placeholder="mis. 10000000"
+                    value={editCreditLimit}
+                    onChange={(e) => setEditCreditLimit(e.target.value)}
+                    className={`${inputCls} tabular`}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label htmlFor="edit-wallet-statement" className="mb-1 block text-label text-text-2">
+                      Tgl cetak tagihan
+                    </label>
+                    <input
+                      id="edit-wallet-statement"
+                      type="number"
+                      min={1}
+                      max={31}
+                      placeholder="1-31"
+                      value={editStatementDay}
+                      onChange={(e) => setEditStatementDay(e.target.value)}
+                      className={`${inputCls} tabular`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-wallet-due" className="mb-1 block text-label text-text-2">
+                      Tgl jatuh tempo
+                    </label>
+                    <input
+                      id="edit-wallet-due"
+                      type="number"
+                      min={1}
+                      max={31}
+                      placeholder="1-31"
+                      value={editDueDay}
+                      onChange={(e) => setEditDueDay(e.target.value)}
+                      className={`${inputCls} tabular`}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
             <label className="flex items-center gap-2 text-sm text-text-2">
               <input
                 type="checkbox"
