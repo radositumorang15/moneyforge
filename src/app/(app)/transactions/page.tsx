@@ -6,6 +6,7 @@ import { useApp } from "@/components/providers";
 import { Money } from "@/components/money";
 import { CategoryIcon } from "@/components/category-icon";
 import { formatDateID, formatTimeID } from "@/lib/format";
+import { DateField } from "@/components/date-field";
 
 type Txn = {
   id: string;
@@ -37,6 +38,7 @@ export default function TransactionsPage() {
   const [sort, setSort] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc">("newest");
   const [categories, setCategories] = useState<{ id: string; name: string; type: string }[]>([]);
   const [wallets, setWallets] = useState<{ id: string; name: string }[]>([]);
+  const [filtersLoading, setFiltersLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -75,7 +77,8 @@ export default function TransactionsPage() {
         setCategories(c.categories ?? []);
         setWallets(w.wallets ?? []);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setFiltersLoading(false));
   }, []);
 
   async function handleDelete(id: string) {
@@ -230,34 +233,37 @@ export default function TransactionsPage() {
             <span className="mb-1 block text-label text-text-2">
               Dari tanggal{fromDate ? ` — ${formatDateID(fromDate)}` : ""}
             </span>
-            <input
-              type="date"
+            <DateField
               value={fromDate}
               max={toDate || undefined}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+              onChange={setFromDate}
+              ariaLabel="Dari tanggal"
+              allowClear
+              className="h-11 rounded-tile border border-line bg-surface-2 px-3 text-sm"
             />
           </label>
           <label className="block">
             <span className="mb-1 block text-label text-text-2">
               Sampai tanggal{toDate ? ` — ${formatDateID(toDate)}` : ""}
             </span>
-            <input
-              type="date"
+            <DateField
               value={toDate}
               min={fromDate || undefined}
-              onChange={(e) => setToDate(e.target.value)}
-              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+              onChange={setToDate}
+              ariaLabel="Sampai tanggal"
+              allowClear
+              className="h-11 rounded-tile border border-line bg-surface-2 px-3 text-sm"
             />
           </label>
           <label className="block">
             <span className="mb-1 block text-label text-text-2">Kategori</span>
             <select
               value={categoryId}
+              disabled={filtersLoading}
               onChange={(e) => setCategoryId(e.target.value)}
-              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none disabled:animate-pulse disabled:opacity-60"
             >
-              <option value="">Semua kategori</option>
+              <option value="">{filtersLoading ? "Memuat kategori…" : "Semua kategori"}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.type === "income" ? "Pemasukan" : "Pengeluaran"})
@@ -269,10 +275,11 @@ export default function TransactionsPage() {
             <span className="mb-1 block text-label text-text-2">Dompet</span>
             <select
               value={walletId}
+              disabled={filtersLoading}
               onChange={(e) => setWalletId(e.target.value)}
-              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none disabled:animate-pulse disabled:opacity-60"
             >
-              <option value="">Semua dompet</option>
+              <option value="">{filtersLoading ? "Memuat dompet…" : "Semua dompet"}</option>
               {wallets.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Laporan Keuangan — Duitku",
+  title: "Laporan Keuangan",
   description: "Arus kas bulanan, rasio tabungan, dan distribusi pengeluaran.",
 };
 

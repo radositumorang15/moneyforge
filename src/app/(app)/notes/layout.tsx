@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Catatan Keuangan — Duitku",
+  title: "Catatan Keuangan",
   description: "Jurnal bulanan, rencana belanja, dan evaluasi finansial.",
 };
 
