@@ -50,7 +50,9 @@ Tanpa `RESEND_API_KEY`/`EMAIL_FROM`, endpoint lupa kata sandi tetap merespons ge
 
 Skema dikelola oleh `src/db/migrate.ts` yang bersifat **idempoten** (memakai `CREATE TABLE IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS`), jadi aman dijalankan berulang kali, termasuk pada database yang sudah berisi data.
 
-**Jalankan migrasi sebelum/saat deploy** setiap kali ada perubahan skema, agar kolom/tabel baru sudah ada saat kode baru melayani request:
+**Di Netlify migrasi berjalan otomatis saat deploy**: perintah build di `netlify.toml` menjalankan `scripts/migrate-if-configured.mjs` sebelum `npm run build`, memakai `DATABASE_URL` dari environment Netlify (`tsx` adalah devDependency dan terpasang saat build). Jadi deploy berikutnya otomatis bermigrasi — tidak perlu menjalankan manual. Pengaman: bila `DATABASE_URL` tidak ada di lingkungan build, migrasi dilewati dengan peringatan jelas di log build dan build tetap jalan; bila `DATABASE_URL` ada tetapi migrasi gagal, build digagalkan agar kode baru tidak melayani request dengan skema lama.
+
+Untuk lokal / database lain, jalankan manual:
 
 ```bash
 # DATABASE_URL harus menunjuk ke database target (lokal: lewat .env.local;
