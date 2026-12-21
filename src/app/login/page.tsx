@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Eye, EyeOff, Flame, Lock, Mail } from "lucide-react";
+import { GoogleButton, GOOGLE_ERROR_MESSAGES } from "@/components/google-button";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,6 +13,13 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("error");
+    if (code && GOOGLE_ERROR_MESSAGES[code]) {
+      setError(GOOGLE_ERROR_MESSAGES[code]);
+    }
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -169,6 +177,8 @@ export default function LoginPage() {
               </button>
             </div>
           </form>
+
+          <GoogleButton />
 
           <p className="mt-6 text-center text-sm text-text-2">
             Belum punya akun?{" "}

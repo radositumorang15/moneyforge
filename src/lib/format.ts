@@ -80,10 +80,51 @@ const MONTHS_LONG_ID = [
   "Juli", "Agustus", "September", "Oktober", "November", "Desember",
 ];
 
-export function formatDateID(input: string | Date): string {
+export type DateFormatPref = "dd MMM yyyy" | "dd/mm/yyyy";
+
+export function normalizeDateFormat(value: unknown): DateFormatPref {
+  return value === "dd/mm/yyyy" ? "dd/mm/yyyy" : "dd MMM yyyy";
+}
+
+const MONTHS_SHORT_EN = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/**
+ * Preferensi format tanggal/bahasa aktif di klien. Diatur AppProvider dari
+ * pengaturan pengguna (DB) sehingga formatDateID di seluruh tampilan utama
+ * mengikuti pilihan tanpa mengubah setiap pemanggil. Di server selalu
+ * default "dd MMM yyyy" Bahasa Indonesia.
+ */
+let activeDatePref: { format: DateFormatPref; language: "id" | "en" } = {
+  format: "dd MMM yyyy",
+  language: "id",
+};
+
+export function setActiveDatePreference(pref: {
+  format: DateFormatPref;
+  language: "id" | "en";
+}): void {
+  activeDatePref = pref;
+}
+
+export function formatDateWithPref(
+  input: string | Date,
+  format: DateFormatPref,
+  language: "id" | "en" = "id"
+): string {
   const d = typeof input === "string" ? new Date(input) : input;
   if (Number.isNaN(d.getTime())) return "-";
-  return `${d.getDate()} ${MONTHS_SHORT_ID[d.getMonth()]} ${d.getFullYear()}`;
+  if (format === "dd/mm/yyyy") {
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  }
+  const months = language === "en" ? MONTHS_SHORT_EN : MONTHS_SHORT_ID;
+  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+export function formatDateID(input: string | Date): string {
+  return formatDateWithPref(input, activeDatePref.format, activeDatePref.language);
 }
 
 export function formatTimeID(input: string | Date): string {

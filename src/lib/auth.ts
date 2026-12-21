@@ -3,7 +3,13 @@ import { cookies } from "next/headers";
 import { eq, and, gt, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { users, sessions, categories } from "@/db/schema";
-import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from "./format";
+import {
+  DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_INCOME_CATEGORIES,
+  normalizeDateFormat,
+  type DateFormatPref,
+} from "./format";
+import { normalizeLanguage, type Language } from "./i18n";
 
 export const SESSION_COOKIE_NAME = "duitku_session";
 const SESSION_DAYS = 30;
@@ -12,12 +18,18 @@ export type NotificationPrefs = {
   budgetAlerts: boolean;
   billReminders: boolean;
   weeklySummary: boolean;
+  monthlySummary: boolean;
+  stalePriceAlerts: boolean;
+  dcaReminders: boolean;
 };
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   budgetAlerts: true,
   billReminders: true,
   weeklySummary: false,
+  monthlySummary: false,
+  stalePriceAlerts: true,
+  dcaReminders: true,
 };
 
 /** Gabungkan prefs tersimpan (mungkin parsial) dengan default. */
@@ -27,6 +39,9 @@ export function normalizeNotificationPrefs(value: unknown): NotificationPrefs {
     budgetAlerts: typeof v.budgetAlerts === "boolean" ? v.budgetAlerts : DEFAULT_NOTIFICATION_PREFS.budgetAlerts,
     billReminders: typeof v.billReminders === "boolean" ? v.billReminders : DEFAULT_NOTIFICATION_PREFS.billReminders,
     weeklySummary: typeof v.weeklySummary === "boolean" ? v.weeklySummary : DEFAULT_NOTIFICATION_PREFS.weeklySummary,
+    monthlySummary: typeof v.monthlySummary === "boolean" ? v.monthlySummary : DEFAULT_NOTIFICATION_PREFS.monthlySummary,
+    stalePriceAlerts: typeof v.stalePriceAlerts === "boolean" ? v.stalePriceAlerts : DEFAULT_NOTIFICATION_PREFS.stalePriceAlerts,
+    dcaReminders: typeof v.dcaReminders === "boolean" ? v.dcaReminders : DEFAULT_NOTIFICATION_PREFS.dcaReminders,
   };
 }
 
@@ -60,7 +75,12 @@ export function hashPassword(password: string): string {
   return `${salt}:${derived}`;
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
+export function verifyPassword(
+  password: string,
+  stored: string | null | undefined
+): boolean {
+  // Akun Google-only belum punya kata sandi lokal.
+  if (!stored) return false;
   const [salt, keyHex] = stored.split(":");
   if (!salt || !keyHex) return false;
   const derived = crypto.scryptSync(password, salt, 64);
@@ -139,6 +159,13 @@ export type SessionUser = {
   privacyMode: boolean;
   onboardingCompleted: boolean;
   notificationPrefs: NotificationPrefs;
+  /** Email terverifikasi (pengguna lama & pra-migrasi dianggap terverifikasi). */
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
+  /** False untuk akun Google-only yang belum membuat kata sandi lokal. */
+  hasPassword: boolean;
+  dateFormat: DateFormatPref;
+  language: Language;
 };
 
 const sessionUserFields = {
@@ -153,6 +180,47 @@ const sessionUserFields = {
   onboardingCompleted: users.onboardingCompleted,
 };
 
+type SessionRow = {
+  id: string;
+  email: string;
+  name: string;
+  currency: string;
+  timezone: string;
+  monthStartDay: number;
+  theme: string;
+  privacyMode: boolean;
+  onboardingCompleted: boolean;
+  notificationPrefs?: unknown;
+  emailVerifiedAt?: Date | string | null;
+  passwordHash?: string | null;
+  dateFormat?: string | null;
+  language?: string | null;
+};
+
+function toSessionUser(u: SessionRow, preMigration: boolean): SessionUser {
+  return {
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    currency: u.currency.trim(),
+    timezone: u.timezone,
+    monthStartDay: u.monthStartDay,
+    theme: u.theme,
+    privacyMode: u.privacyMode,
+    onboardingCompleted: u.onboardingCompleted,
+    notificationPrefs: normalizeNotificationPrefs(u.notificationPrefs),
+    // Pra-migrasi kolom belum ada: pengguna lama dianggap terverifikasi
+    // agar tidak terkunci banner verifikasi yang tidak bisa diselesaikan.
+    emailVerified: preMigration ? true : u.emailVerifiedAt != null,
+    emailVerifiedAt: u.emailVerifiedAt
+      ? new Date(u.emailVerifiedAt).toISOString()
+      : null,
+    hasPassword: preMigration ? true : Boolean(u.passwordHash),
+    dateFormat: normalizeDateFormat(u.dateFormat),
+    language: normalizeLanguage(u.language),
+  };
+}
+
 export async function getSessionUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -163,21 +231,24 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 
   try {
     const rows = await db
-      .select({ ...sessionUserFields, notificationPrefs: users.notificationPrefs })
+      .select({
+        ...sessionUserFields,
+        notificationPrefs: users.notificationPrefs,
+        emailVerifiedAt: users.emailVerifiedAt,
+        passwordHash: users.passwordHash,
+        dateFormat: users.dateFormat,
+        language: users.language,
+      })
       .from(sessions)
       .innerJoin(users, eq(sessions.userId, users.id))
       .where(where)
       .limit(1);
     if (rows.length === 0) return null;
-    const u = rows[0];
-    return {
-      ...u,
-      currency: u.currency.trim(),
-      notificationPrefs: normalizeNotificationPrefs(u.notificationPrefs),
-    };
+    // passwordHash hanya dipakai untuk hasPassword, tidak pernah keluar.
+    return toSessionUser(rows[0], false);
   } catch (err) {
-    // Kolom notification_prefs belum ada (migrasi belum dijalankan):
-    // sesi tetap valid, prefs memakai default.
+    // Kolom baru belum ada (migrasi belum dijalankan): sesi tetap valid,
+    // preferensi memakai default dan email dianggap terverifikasi.
     if (!isMissingSchemaError(err)) throw err;
     const rows = await db
       .select(sessionUserFields)
@@ -186,12 +257,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       .where(where)
       .limit(1);
     if (rows.length === 0) return null;
-    const u = rows[0];
-    return {
-      ...u,
-      currency: u.currency.trim(),
-      notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
-    };
+    return toSessionUser(rows[0], true);
   }
 }
 
@@ -203,9 +269,18 @@ export async function requireUser(): Promise<SessionUser> {
   return user;
 }
 
-export async function seedDefaultCategories(userId: string) {
+export async function seedDefaultCategories(
+  userId: string,
+  selection?: { expense: string[]; income: string[] }
+) {
+  const expenseDefs = selection
+    ? DEFAULT_EXPENSE_CATEGORIES.filter((c) => selection.expense.includes(c.name))
+    : DEFAULT_EXPENSE_CATEGORIES;
+  const incomeDefs = selection
+    ? DEFAULT_INCOME_CATEGORIES.filter((c) => selection.income.includes(c.name))
+    : DEFAULT_INCOME_CATEGORIES;
   const rows = [
-    ...DEFAULT_EXPENSE_CATEGORIES.map((c, idx) => ({
+    ...expenseDefs.map((c, idx) => ({
       userId,
       type: "expense" as const,
       name: c.name,
@@ -213,7 +288,7 @@ export async function seedDefaultCategories(userId: string) {
       color: c.color,
       sortOrder: idx,
     })),
-    ...DEFAULT_INCOME_CATEGORIES.map((c, idx) => ({
+    ...incomeDefs.map((c, idx) => ({
       userId,
       type: "income" as const,
       name: c.name,
@@ -222,5 +297,7 @@ export async function seedDefaultCategories(userId: string) {
       sortOrder: idx,
     })),
   ];
-  await db.insert(categories).values(rows).onConflictDoNothing();
+  if (rows.length > 0) {
+    await db.insert(categories).values(rows).onConflictDoNothing();
+  }
 }

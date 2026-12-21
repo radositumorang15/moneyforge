@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
-import { wallets, transactions, categories } from "@/db/schema";
+import { db, sqlClient } from "@/db";
+import { wallets, transactions } from "@/db/schema";
 import { getSessionUser, isMissingSchemaError, MIGRATION_REQUIRED_MESSAGE } from "@/lib/auth";
 import { getWalletsWithBalances } from "@/server/services/finance";
+import {
+  getOrCreateAdjustmentCategory,
+  ADJUSTMENT_TAG,
+} from "@/server/services/ownership";
 
 const patchSchema = z.object({
   name: z.string().trim().min(1, "Nama dompet wajib diisi").max(60).optional(),
@@ -26,11 +30,12 @@ const patchSchema = z.object({
     )
     .nullable()
     .optional(),
-  creditLimit: z.number().nullable().optional(),
+  creditLimit: z.number().nonnegative("Limit kartu kredit tidak boleh negatif").nullable().optional(),
   statementDay: z.number().int().min(1).max(31).nullable().optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
   color: z.string().max(20).nullable().optional(),
   reconcileBalance: z.number().finite().optional(),
+  archived: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -73,6 +78,7 @@ export async function PATCH(
   if (d.statementDay !== undefined) updateFields.statementDay = d.statementDay;
   if (d.dueDay !== undefined) updateFields.dueDay = d.dueDay;
   if (d.color !== undefined) updateFields.color = d.color;
+  if (d.archived !== undefined) updateFields.archivedAt = d.archived ? new Date() : null;
 
   try {
     if (Object.keys(updateFields).length > 0) {
@@ -92,27 +98,45 @@ export async function PATCH(
     throw err;
   }
 
-  // Rekonsiliasi saldo (FR-W5): catat selisih sebagai transaksi penyesuaian.
+  // Rekonsiliasi saldo (FR-W5): selisih dicatat sebagai transaksi
+  // penyesuaian terpisah (kategori sistem terarsip + is_adjustment) agar
+  // saldo dompet berubah tanpa mengotori laporan/anggaran/dashboard/alert.
   if (d.reconcileBalance !== undefined) {
     const diff = d.reconcileBalance - target.balance;
     if (Math.abs(diff) >= 0.01) {
-      const txnType = diff > 0 ? "income" : "expense";
-      const [fallbackCat] = await db
-        .select({ id: categories.id })
-        .from(categories)
-        .where(and(eq(categories.userId, user.id), eq(categories.type, txnType)))
-        .limit(1);
-
-      await db.insert(transactions).values({
+      const txnType: "income" | "expense" = diff > 0 ? "income" : "expense";
+      const systemCategoryId = await getOrCreateAdjustmentCategory(user.id, txnType);
+      const values = {
         userId: user.id,
         type: txnType,
         walletId: id,
-        categoryId: fallbackCat?.id ?? null,
+        categoryId: systemCategoryId,
         amount: Math.abs(diff).toFixed(2),
         occurredAt: new Date(),
         merchant: "Penyesuaian Saldo",
         note: `Rekonsiliasi saldo dompet ${d.name ?? target.name}`,
-      });
+        tags: [ADJUSTMENT_TAG],
+        isAdjustment: true,
+      };
+      try {
+        await db.insert(transactions).values(values);
+      } catch (err) {
+        if (!isMissingSchemaError(err)) throw err;
+        // Pra-migrasi: tanpa kolom is_adjustment; penanda kategori sistem
+        // + tag tetap membuat penyesuaian dikecualikan dari laporan.
+        await sqlClient.query(
+          `INSERT INTO duitku.transactions
+             (user_id, type, wallet_id, category_id, amount, occurred_at,
+              merchant, note, tags)
+           VALUES ($1::uuid, $2::duitku.txn_type, $3::uuid, $4::uuid,
+                   $5::numeric, $6::timestamptz, $7, $8, ARRAY[$9]::text[])`,
+          [
+            values.userId, values.type, values.walletId, values.categoryId,
+            values.amount, values.occurredAt.toISOString(), values.merchant,
+            values.note, ADJUSTMENT_TAG,
+          ]
+        );
+      }
     }
   }
 

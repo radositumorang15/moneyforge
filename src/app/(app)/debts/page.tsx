@@ -5,6 +5,7 @@ import { Plus, Trash2, Scale, X } from "lucide-react";
 import { Money } from "@/components/money";
 import { formatDateID } from "@/lib/format";
 import { DateField } from "@/components/date-field";
+import { useApp } from "@/components/providers";
 
 type Debt = {
   id: string;
@@ -12,13 +13,47 @@ type Debt = {
   counterparty: string;
   principal: number;
   paidAmount: number;
+  remaining?: number;
   dueDate: string | null;
   note: string | null;
   settledAt: string | null;
+  installmentCount?: number | null;
+  installmentInterval?: string;
+  installmentAmount?: number | null;
+  interestRate?: number;
+  firstDueDate?: string | null;
+  schedule?: {
+    totalPayment: number;
+    rows: {
+      index: number;
+      dueDate: string | null;
+      payment: number;
+      principalPart: number;
+      interestPart: number;
+      remainingPrincipal: number;
+      covered: boolean;
+    }[];
+  } | null;
+  payments?: {
+    id: string;
+    amount: number;
+    walletName: string | null;
+    paidAt: string;
+    note: string | null;
+  }[];
+};
+
+const INTERVAL_LABELS: Record<string, string> = {
+  weekly: "per minggu",
+  biweekly: "per 2 minggu",
+  monthly: "per bulan",
 };
 
 export default function DebtsPage() {
+  const { t } = useApp();
   const [debts, setDebts] = useState<Debt[]>([]);
+  const [wallets, setWallets] = useState<{ id: string; name: string }[]>([]);
+  const [pageError, setPageError] = useState("");
   const [direction, setDirection] = useState<"debt" | "receivable">("debt");
   const [counterparty, setCounterparty] = useState("");
   const [principal, setPrincipal] = useState("");
@@ -26,11 +61,24 @@ export default function DebtsPage() {
   const [note, setNote] = useState("");
   const [payTarget, setPayTarget] = useState<Debt | null>(null);
   const [payAmount, setPayAmount] = useState("");
+  const [payWalletId, setPayWalletId] = useState("");
+  const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [payError, setPayError] = useState("");
   const [paying, setPaying] = useState(false);
+  // Cicilan
+  const [tenor, setTenor] = useState("");
+  const [interval, setIntervalValue] = useState("monthly");
+  const [installmentAmount, setInstallmentAmount] = useState("");
+  const [interestRate, setInterestRate] = useState("");
+  const [firstDueDate, setFirstDueDate] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/planning?kind=debts");
+    const [res, wRes] = await Promise.all([
+      fetch("/api/planning?kind=debts"),
+      fetch("/api/wallets"),
+    ]);
     if (res.ok) setDebts((await res.json()).debts ?? []);
+    if (wRes.ok) setWallets((await wRes.json()).wallets ?? []);
   }, []);
 
   useEffect(() => {
@@ -40,7 +88,8 @@ export default function DebtsPage() {
   async function addDebt(e: React.FormEvent) {
     e.preventDefault();
     if (!counterparty.trim() || !Number(principal)) return;
-    await fetch("/api/planning", {
+    setPageError("");
+    const res = await fetch("/api/planning", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -50,18 +99,35 @@ export default function DebtsPage() {
         principal: Number(principal),
         dueDate: dueDate || null,
         note: note.trim() || undefined,
+        installmentCount: tenor ? Number(tenor) : null,
+        installmentInterval: interval,
+        installmentAmount: installmentAmount ? Number(installmentAmount) : null,
+        interestRate: interestRate ? Number(interestRate) : 0,
+        firstDueDate: firstDueDate || null,
       }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setPageError(data.error || "Gagal menyimpan catatan utang/piutang.");
+      return;
+    }
     setCounterparty("");
     setPrincipal("");
     setDueDate("");
     setNote("");
+    setTenor("");
+    setInstallmentAmount("");
+    setInterestRate("");
+    setFirstDueDate("");
     load();
   }
 
   function openPay(d: Debt) {
     setPayTarget(d);
     setPayAmount(String(Math.round(Math.max(0, d.principal - d.paidAmount))));
+    setPayWalletId(wallets[0]?.id ?? "");
+    setPayDate(new Date().toISOString().slice(0, 10));
+    setPayError("");
   }
 
   async function payDebt(e: React.FormEvent) {
@@ -69,15 +135,36 @@ export default function DebtsPage() {
     if (!payTarget) return;
     const num = Number(payAmount);
     if (!num || num <= 0) return;
+    if (!payWalletId) {
+      setPayError("Pilih dompet terlebih dahulu.");
+      return;
+    }
     setPaying(true);
-    await fetch("/api/planning", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "pay_debt", id: payTarget.id, amount: num }),
-    });
-    setPaying(false);
-    setPayTarget(null);
-    load();
+    setPayError("");
+    try {
+      const res = await fetch("/api/planning", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "pay_debt",
+          id: payTarget.id,
+          amount: num,
+          walletId: payWalletId,
+          paidDate: payDate,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPayError(data.error || "Gagal mencatat pembayaran.");
+        return;
+      }
+      setPayTarget(null);
+      load();
+    } catch {
+      setPayError("Terjadi kesalahan jaringan.");
+    } finally {
+      setPaying(false);
+    }
   }
 
   async function deleteDebt(id: string) {
@@ -100,7 +187,7 @@ export default function DebtsPage() {
     <>
     <div className="space-y-0 md:space-y-6">
       <section className="rounded-b-sheet bg-hero px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-10 text-white md:rounded-sheet md:p-8">
-        <h1 className="text-2xl font-semibold lg:text-3xl">Utang & Piutang</h1>
+        <h1 className="text-2xl font-semibold lg:text-3xl">{t("debtsTitle")}</h1>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:max-w-lg">
           <div className="glass rounded-tile p-3.5">
             <p className="text-caption text-white/75">Sisa Utang</p>
@@ -178,9 +265,73 @@ export default function DebtsPage() {
                         Dibayar: <Money value={d.paidAmount} className="text-text" />
                       </span>
                       <span>
-                        Total: <Money value={d.principal} className="text-text" />
+                        Sisa: <Money value={Math.max(0, d.principal - d.paidAmount)} className="text-text" />
+                        {" · "}Total: <Money value={d.principal} className="text-text" />
                       </span>
                     </div>
+                    {d.installmentCount ? (
+                      <p className="mt-1.5 text-caption text-text-2">
+                        Cicilan {d.installmentCount}x{" "}
+                        <Money value={d.installmentAmount ?? 0} className="text-text" />{" "}
+                        {INTERVAL_LABELS[d.installmentInterval ?? "monthly"]}
+                        {d.interestRate ? ` · bunga ${String(d.interestRate).replace(".", ",")}%/tahun` : " · tanpa bunga"}
+                        {d.schedule ? (
+                          <> · total bayar <Money value={d.schedule.totalPayment} className="text-text" /></>
+                        ) : null}
+                      </p>
+                    ) : null}
+                    {d.schedule && (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-caption font-semibold text-text-2">
+                          Jadwal angsuran
+                        </summary>
+                        <div className="mt-1.5 overflow-x-auto">
+                          <table className="w-full text-caption text-text-2">
+                            <thead>
+                              <tr className="text-left">
+                                <th className="py-1 pr-2 font-medium">Ke</th>
+                                <th className="py-1 pr-2 font-medium">Jatuh tempo</th>
+                                <th className="py-1 pr-2 font-medium">Angsuran</th>
+                                <th className="py-1 pr-2 font-medium">Pokok</th>
+                                <th className="py-1 pr-2 font-medium">Bunga</th>
+                                <th className="py-1 font-medium">Sisa pokok</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {d.schedule.rows.map((r) => (
+                                <tr key={r.index} className={r.covered ? "text-positive" : ""}>
+                                  <td className="py-1 pr-2">{r.index}{r.covered ? " ✓" : ""}</td>
+                                  <td className="py-1 pr-2">{r.dueDate ? formatDateID(r.dueDate) : "-"}</td>
+                                  <td className="py-1 pr-2"><Money value={r.payment} /></td>
+                                  <td className="py-1 pr-2"><Money value={r.principalPart} /></td>
+                                  <td className="py-1 pr-2"><Money value={r.interestPart} /></td>
+                                  <td className="py-1"><Money value={r.remainingPrincipal} /></td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </details>
+                    )}
+                    {(d.payments ?? []).length > 0 && (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-caption font-semibold text-text-2">
+                          Riwayat pembayaran ({d.payments!.length})
+                        </summary>
+                        <ul className="mt-1.5 space-y-1 text-caption text-text-2">
+                          {d.payments!.map((pay) => (
+                            <li key={pay.id} className="flex justify-between gap-2">
+                              <span>
+                                {formatDateID(pay.paidAt)}
+                                {pay.walletName ? ` · ${pay.walletName}` : ""}
+                                {pay.note ? ` · ${pay.note}` : ""}
+                              </span>
+                              <Money value={pay.amount} className="text-text" />
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                   </div>
                 );
               })}
@@ -235,6 +386,40 @@ export default function DebtsPage() {
               onChange={(e) => setNote(e.target.value)}
               className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base"
             />
+            <fieldset className="space-y-3.5 rounded-tile border border-line p-3.5">
+              <legend className="px-1 text-label text-text-2">Cicilan (opsional)</legend>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="block">
+                  <span className="mb-1 block text-label text-text-2">Tenor (kali)</span>
+                  <input type="number" min="1" max="600" placeholder="mis. 12" value={tenor} onChange={(e) => setTenor(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular" />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-label text-text-2">Interval</span>
+                  <select value={interval} onChange={(e) => setIntervalValue(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-base">
+                    <option value="weekly">Mingguan</option>
+                    <option value="biweekly">2 Mingguan</option>
+                    <option value="monthly">Bulanan</option>
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="block">
+                  <span className="mb-1 block text-label text-text-2">Angsuran/periode (Rp)</span>
+                  <input type="number" min="1" placeholder="Kosong = dihitung" value={installmentAmount} onChange={(e) => setInstallmentAmount(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular" />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-label text-text-2">Bunga (%/tahun)</span>
+                  <input type="number" min="0" max="100" step="0.01" placeholder="0" value={interestRate} onChange={(e) => setInterestRate(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular" />
+                </label>
+              </div>
+              <label className="block">
+                <span className="mb-1 block text-label text-text-2">Jatuh tempo angsuran pertama</span>
+                <DateField value={firstDueDate} onChange={setFirstDueDate} ariaLabel="Jatuh tempo angsuran pertama" allowClear className="h-12 rounded-tile border border-line bg-surface-2 px-4 text-base" />
+              </label>
+            </fieldset>
+            {pageError && (
+              <p className="rounded-tile bg-negative/10 px-4 py-3 text-sm text-negative" role="alert">{pageError}</p>
+            )}
             <button
               type="submit"
               className="flex h-12 w-full items-center justify-center gap-1.5 rounded-full bg-ink text-sm font-semibold text-on-ink dark:bg-white dark:text-ink"
@@ -270,6 +455,22 @@ export default function DebtsPage() {
               onChange={(e) => setPayAmount(e.target.value)}
               className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular"
             />
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">
+                {payTarget.direction === "debt" ? "Dompet sumber (saldo berkurang)" : "Dompet tujuan (saldo bertambah)"}
+              </span>
+              <select value={payWalletId} onChange={(e) => setPayWalletId(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-base">
+                <option value="">Pilih dompet</option>
+                {wallets.map((w) => (
+                  <option key={w.id} value={w.id}>{w.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Tanggal bayar</span>
+              <DateField value={payDate} onChange={setPayDate} ariaLabel="Tanggal pembayaran" className="h-12 rounded-tile border border-line bg-surface-2 px-4 text-base" />
+            </label>
+            {payError && <p className="text-caption font-medium text-negative" role="alert">{payError}</p>}
             <div className="flex gap-2">
               <button type="button" onClick={() => setPayTarget(null)} className="h-11 flex-1 rounded-full bg-surface-2 text-sm font-semibold">
                 Batal

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Calendar, ChevronDown } from "lucide-react";
 
-const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
 
 export function DayPicker({
   value,
@@ -43,7 +43,7 @@ export function DayPicker({
       >
         <span className="flex items-center gap-2.5">
           <Calendar className={`size-4.5 ${isHero ? "text-white/80" : "text-accent"}`} />
-          <span className="tabular">Tanggal {value} setiap bulan</span>
+          <span className="tabular">Tanggal {Math.min(28, Math.max(1, value))} setiap bulan</span>
         </span>
         <ChevronDown
           className={`size-4 transition-transform ${open ? "rotate-180" : ""} ${
@@ -62,7 +62,7 @@ export function DayPicker({
         >
           <div className="mb-2.5 flex items-center justify-between">
             <span className={`text-xs font-semibold ${isHero ? "text-white/80" : "text-text-2"}`}>
-              Pilih Tanggal (1 – 31)
+              Pilih Tanggal (1 – 28)
             </span>
             <span className={`text-[11px] ${isHero ? "text-white/60" : "text-text-2"}`}>
               Awal periode bulanan
@@ -96,11 +96,9 @@ export function DayPicker({
             })}
           </div>
 
-          {value >= 29 && (
-            <p className={`mt-2.5 text-[11px] ${isHero ? "text-white/70" : "text-text-2"}`}>
-              Untuk bulan yang jumlah harinya lebih sedikit (mis. Februari), periode otomatis dimulai pada hari terakhir bulan tersebut.
-            </p>
-          )}
+          <p className={`mt-2.5 text-[11px] ${isHero ? "text-white/70" : "text-text-2"}`}>
+            Maksimal tanggal 28 agar setiap bulan (termasuk Februari) memiliki tanggal awal periode.
+          </p>
         </div>
       )}
     </div>

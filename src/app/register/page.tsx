@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRight, Check, Eye, EyeOff, Flame, Lock, Mail, User } from "lucide-react";
+import { GoogleButton } from "@/components/google-button";
 
-// Aturan API saat ini: kata sandi minimal 6 karakter. Panduan di bawah
-// mengikuti aturan itu dan menyarankan kombinasi yang lebih kuat.
+// Kata sandi minimal 8 karakter (konsisten daftar/reset/ganti).
 function passwordScore(password: string): number {
   let score = 0;
-  if (password.length >= 6) score += 1;
+  if (password.length >= 8) score += 1;
   if (password.length >= 10) score += 1;
   if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
   if (/\d/.test(password)) score += 1;
@@ -29,6 +29,7 @@ export default function RegisterPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
   const score = passwordScore(password);
@@ -37,8 +38,8 @@ export default function RegisterPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (password.length < 6) {
-      setError("Kata sandi minimal 6 karakter.");
+    if (password.length < 8) {
+      setError("Kata sandi minimal 8 karakter.");
       return;
     }
     if (password !== confirmPassword) {
@@ -59,6 +60,15 @@ export default function RegisterPage() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Gagal mendaftar");
+        return;
+      }
+      if (data.verification?.message) {
+        // Tampilkan status verifikasi email sebelum lanjut onboarding.
+        setNotice(data.verification.message);
+        setTimeout(() => {
+          router.push("/onboarding");
+          router.refresh();
+        }, 3500);
         return;
       }
       router.push("/onboarding");
@@ -164,9 +174,9 @@ export default function RegisterPage() {
                   id="register-password"
                   type={showPassword ? "text" : "password"}
                   required
-                  minLength={6}
+                  minLength={8}
                   autoComplete="new-password"
-                  placeholder="Minimal 6 karakter"
+                  placeholder="Minimal 8 karakter"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   aria-describedby="password-hint"
@@ -205,7 +215,7 @@ export default function RegisterPage() {
                       Kekuatan: {STRENGTH_LABELS[score] || "Terlalu pendek"}.{" "}
                     </span>
                   )}
-                  Minimal 6 karakter. Agar lebih aman, gunakan 10+ karakter
+                  Minimal 8 karakter. Agar lebih aman, gunakan 10+ karakter
                   dengan kombinasi huruf besar, huruf kecil, angka, dan simbol.
                 </p>
               </div>
@@ -221,7 +231,7 @@ export default function RegisterPage() {
                   id="register-confirm"
                   type={showConfirm ? "text" : "password"}
                   required
-                  minLength={6}
+                  minLength={8}
                   autoComplete="new-password"
                   placeholder="Ulangi kata sandi"
                   value={confirmPassword}
@@ -282,6 +292,11 @@ export default function RegisterPage() {
                 {error}
               </div>
             )}
+            {notice && (
+              <div role="status" className="rounded-tile bg-positive/10 px-4 py-3 text-sm font-medium text-positive">
+                {notice} Mengalihkan ke onboarding...
+              </div>
+            )}
 
             <div className="pt-2">
               <button
@@ -294,6 +309,8 @@ export default function RegisterPage() {
               </button>
             </div>
           </form>
+
+          <GoogleButton label="Daftar dengan Google" />
 
           <p className="mt-6 text-center text-sm text-text-2">
             Sudah punya akun?{" "}

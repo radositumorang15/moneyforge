@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Check } from "lucide-react";
+import { X, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Check, Delete } from "lucide-react";
 import { useApp } from "./providers";
 import { CategoryIcon } from "./category-icon";
 import { formatDateTimeID } from "@/lib/format";
 import { DateTimeField } from "./date-field";
+import { TagInput } from "./tag-input";
+import { SplitEditor, type SplitDraft } from "./split-editor";
+import { SUPPORTED_TXN_CURRENCIES, convertToBaseAmount } from "@/lib/money-math";
+import { enqueueTransaction, newClientId } from "@/lib/offline-queue";
+import { formatMoneyText } from "@/lib/format";
 
 type WalletOption = {
   id: string;
@@ -20,12 +25,13 @@ type CategoryOption = {
   name: string;
   icon: string;
   color: string;
+  parentId?: string | null;
 };
 
 const QUICK_AMOUNTS = [15000, 25000, 50000, 100000, 250000];
 
 export function QuickAddModal() {
-  const { quickAddOpen, quickAddDefaultType, closeQuickAdd, triggerRefresh } = useApp();
+  const { quickAddOpen, quickAddDefaultType, closeQuickAdd, triggerRefresh, user, refreshPendingOffline } = useApp();
   const [type, setType] = useState<"expense" | "income" | "transfer">(quickAddDefaultType);
   const [amountStr, setAmountStr] = useState("");
   const [walletId, setWalletId] = useState("");
@@ -33,6 +39,9 @@ export function QuickAddModal() {
   const [categoryId, setCategoryId] = useState("");
   const [merchant, setMerchant] = useState("");
   const [note, setNote] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [splitMode, setSplitMode] = useState(false);
+  const [splits, setSplits] = useState<SplitDraft[]>([]);
   const [occurredAt, setOccurredAt] = useState(() =>
     new Date().toISOString().slice(0, 16)
   );
@@ -40,6 +49,9 @@ export function QuickAddModal() {
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [currency, setCurrency] = useState("");
+  const [fxRateStr, setFxRateStr] = useState("");
+  const [keypadOpen, setKeypadOpen] = useState(false);
 
   useEffect(() => {
     if (!quickAddOpen) return;
@@ -47,13 +59,32 @@ export function QuickAddModal() {
     setAmountStr("");
     setMerchant("");
     setNote("");
+    setTags([]);
+    setSplitMode(false);
+    setSplits([]);
     setError("");
+    setCurrency(user?.currency?.trim().toUpperCase() || "IDR");
+    setFxRateStr("");
     setOccurredAt(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16));
 
     Promise.all([
       fetch("/api/wallets").then((r) => r.json()),
       fetch("/api/categories").then((r) => r.json()),
     ])
+      .then(([wRes, cRes]) => {
+        // Cache untuk quick-add offline (dompet/kategori terakhir).
+        try {
+          localStorage.setItem("duitku_qa_cache", JSON.stringify({ wRes, cRes }));
+        } catch {}
+        return [wRes, cRes] as const;
+      })
+      .catch(() => {
+        try {
+          const cached = JSON.parse(localStorage.getItem("duitku_qa_cache") || "null");
+          if (cached?.wRes && cached?.cRes) return [cached.wRes, cached.cRes] as const;
+        } catch {}
+        return [{ wallets: [] }, { categories: [] }] as const;
+      })
       .then(([wRes, cRes]) => {
         const wList: WalletOption[] = wRes.wallets ?? [];
         const cList: CategoryOption[] = cRes.categories ?? [];
@@ -76,9 +107,8 @@ export function QuickAddModal() {
         const lastCat = localStorage.getItem(`duitku_last_cat_${quickAddDefaultType}`);
         const validCat = filteredCats.find((c) => c.id === lastCat) ?? filteredCats[0];
         if (validCat) setCategoryId(validCat.id);
-      })
-      .catch(() => {});
-  }, [quickAddOpen, quickAddDefaultType]);
+      });
+  }, [quickAddOpen, quickAddDefaultType, user?.currency]);
 
   // Update selected category when switching between income & expense
   useEffect(() => {
@@ -112,35 +142,91 @@ export function QuickAddModal() {
       return;
     }
 
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/transactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type,
-          amount: num,
-          walletId,
-          toWalletId: type === "transfer" ? toWalletId : null,
-          categoryId: type === "transfer" ? null : categoryId,
-          occurredAt: new Date(occurredAt).toISOString(),
-          merchant: type === "transfer" ? null : merchant.trim() || null,
-          note: note.trim() || null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Gagal menyimpan transaksi");
+    const baseCurrency = (user?.currency || "IDR").trim().toUpperCase();
+    const txnCurrency = (currency || baseCurrency).toUpperCase();
+    const isForeign = txnCurrency !== baseCurrency;
+    const fxRate = Number(fxRateStr.replace(",", "."));
+    if (isForeign && !(fxRate > 0)) {
+      setError(`Isi kurs ${txnCurrency} ke ${baseCurrency} (berapa ${baseCurrency} per 1 ${txnCurrency})`);
+      return;
+    }
+    const baseAmount = isForeign ? convertToBaseAmount(num, fxRate) : num;
+
+    let splitPayload: { categoryId: string; amount: number }[] | undefined;
+    if (splitMode && type !== "transfer") {
+      const cleaned = splits
+        .map((sp) => ({ categoryId: sp.categoryId, amount: Number(sp.amount) || 0 }))
+        .filter((sp) => sp.categoryId && sp.amount > 0);
+      if (cleaned.length < 2) {
+        setError("Split membutuhkan minimal 2 kategori dengan nominal");
         return;
       }
+      const total = cleaned.reduce((sum, sp) => sum + sp.amount, 0);
+      if (Math.abs(total - baseAmount) > 0.01) {
+        setError(
+          isForeign
+            ? `Jumlah split (dalam ${baseCurrency}) harus sama dengan nominal terkonversi ${formatMoneyText(baseAmount, baseCurrency)}`
+            : "Jumlah split harus sama dengan nominal transaksi"
+        );
+        return;
+      }
+      splitPayload = cleaned;
+    }
+
+    const payload = {
+      type,
+      amount: num,
+      currency: txnCurrency,
+      fxRate: isForeign ? fxRate : undefined,
+      clientId: newClientId(),
+      walletId,
+      toWalletId: type === "transfer" ? toWalletId : null,
+      categoryId: type === "transfer" ? null : categoryId,
+      occurredAt: new Date(occurredAt).toISOString(),
+      merchant: type === "transfer" ? null : merchant.trim() || null,
+      note: note.trim() || null,
+      tags,
+      splits: splitPayload,
+    };
+    const rememberDefaults = () => {
       localStorage.setItem("duitku_last_wallet", walletId);
       if (type !== "transfer" && categoryId) {
         localStorage.setItem(`duitku_last_cat_${type}`, categoryId);
       }
+    };
+    setSubmitting(true);
+    try {
+      if (!navigator.onLine) {
+        await enqueueTransaction(payload);
+        await refreshPendingOffline();
+        rememberDefaults();
+        closeQuickAdd();
+        return;
+      }
+      const res = await fetch("/api/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.error || "Gagal menyimpan transaksi");
+        return;
+      }
+      rememberDefaults();
       triggerRefresh();
       closeQuickAdd();
     } catch {
-      setError("Terjadi kesalahan jaringan");
+      // Gagal jaringan: simpan ke antrean offline IndexedDB; terkirim
+      // otomatis saat online (banner status menunggu sinkron tampil).
+      try {
+        await enqueueTransaction(payload);
+        await refreshPendingOffline();
+        rememberDefaults();
+        closeQuickAdd();
+      } catch {
+        setError("Terjadi kesalahan jaringan dan antrean offline tidak tersedia di perangkat ini");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -152,7 +238,7 @@ export function QuickAddModal() {
       onClick={closeQuickAdd}
     >
       <div
-        className="w-full max-w-lg rounded-t-sheet bg-surface p-5 pb-safe shadow-sheet sm:rounded-sheet sm:p-6 dark:border dark:border-line"
+        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-sheet bg-surface p-5 pb-safe shadow-sheet sm:rounded-sheet sm:p-6 dark:border dark:border-line"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -201,25 +287,117 @@ export function QuickAddModal() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Amount */}
+          {/* Amount + mata uang + keypad */}
           <div>
-            <label className="mb-1 block text-label font-medium text-text-2">
-              Nominal (Rp)
-            </label>
-            <div className="relative">
-              <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-xl font-semibold text-text-2">
-                Rp
-              </span>
-              <input
-                type="number"
-                inputMode="numeric"
-                autoFocus
-                placeholder="0"
-                value={amountStr}
-                onChange={(e) => setAmountStr(e.target.value)}
-                className="h-14 w-full rounded-tile border border-line bg-surface-2 pl-12 pr-4 text-2xl font-semibold tabular focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15"
-              />
+            <div className="mb-1 flex items-center justify-between">
+              <label className="block text-label font-medium text-text-2">
+                Nominal ({currency || user?.currency || "IDR"})
+              </label>
+              <button
+                type="button"
+                onClick={() => setKeypadOpen((v) => !v)}
+                aria-expanded={keypadOpen}
+                className="rounded-full bg-surface-2 px-3 py-1 text-caption font-semibold text-text-2 hover:text-text"
+              >
+                {keypadOpen ? "Sembunyikan keypad" : "Keypad"}
+              </button>
             </div>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-lg font-semibold text-text-2">
+                  {(currency || "IDR") === "IDR" ? "Rp" : currency}
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  autoFocus
+                  placeholder="0"
+                  aria-label="Nominal transaksi"
+                  value={amountStr}
+                  onChange={(e) => setAmountStr(e.target.value)}
+                  className="h-14 w-full rounded-tile border border-line bg-surface-2 pl-14 pr-4 text-2xl font-semibold tabular focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15"
+                />
+              </div>
+              <select
+                value={currency || user?.currency || "IDR"}
+                onChange={(e) => setCurrency(e.target.value)}
+                aria-label="Mata uang transaksi"
+                className="h-14 w-24 shrink-0 rounded-tile border border-line bg-surface px-2 text-base font-semibold focus:border-accent focus:outline-none"
+              >
+                {Array.from(
+                  new Set([
+                    (user?.currency || "IDR").trim().toUpperCase(),
+                    ...SUPPORTED_TXN_CURRENCIES,
+                  ])
+                ).map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {(currency || "IDR").toUpperCase() !==
+              (user?.currency || "IDR").trim().toUpperCase() && (
+              <div className="mt-2 rounded-tile bg-surface-2 p-3">
+                <label className="mb-1 block text-label font-medium text-text-2">
+                  Kurs: 1 {currency} = berapa {(user?.currency || "IDR").trim().toUpperCase()}?
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  placeholder="mis. 16000"
+                  value={fxRateStr}
+                  onChange={(e) => setFxRateStr(e.target.value)}
+                  className="h-11 w-full rounded-tile border border-line bg-surface px-3.5 text-base tabular focus:border-accent focus:outline-none"
+                />
+                <p className="mt-1.5 text-caption text-text-2">
+                  {Number(amountStr) > 0 && Number(fxRateStr.replace(",", ".")) > 0
+                    ? `Tercatat di saldo & laporan sebagai ${formatMoneyText(
+                        convertToBaseAmount(
+                          Number(amountStr),
+                          Number(fxRateStr.replace(",", "."))
+                        ),
+                        (user?.currency || "IDR").trim().toUpperCase()
+                      )} (nominal asal ${currency} ${Number(amountStr).toLocaleString("id-ID")} tetap tersimpan).`
+                    : "Nominal akan dikonversi ke mata uang utama untuk saldo dan laporan; nominal asal tetap tersimpan."}
+                </p>
+              </div>
+            )}
+            {keypadOpen && (
+              <div className="mt-2 grid grid-cols-3 gap-1.5" role="group" aria-label="Keypad nominal">
+                {["1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0", "back"].map(
+                  (key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-label={key === "back" ? "Hapus digit terakhir" : `Digit ${key}`}
+                      onClick={() => {
+                        if (key === "back") {
+                          setAmountStr((v) => v.slice(0, -1));
+                        } else {
+                          setAmountStr((v) => {
+                            const next = (v === "0" ? "" : v) + key;
+                            return next.replace(/^0+(?=\d)/, "").slice(0, 15);
+                          });
+                        }
+                      }}
+                      className="flex h-12 items-center justify-center rounded-tile bg-surface-2 text-xl font-semibold tabular transition active:scale-95"
+                    >
+                      {key === "back" ? <Delete className="size-5" /> : key}
+                    </button>
+                  )
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAmountStr("")}
+                  className="col-span-3 h-10 rounded-tile text-sm font-medium text-text-2 hover:bg-surface-2"
+                >
+                  Hapus nominal
+                </button>
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap gap-1.5">
               {QUICK_AMOUNTS.map((amt) => (
                 <button
@@ -305,12 +483,63 @@ export function QuickAddModal() {
                     >
                       <CategoryIcon name={c.icon} className="size-4" />
                       <span className="line-clamp-1 text-[11px] font-medium">
-                        {c.name}
+                        {c.parentId
+                          ? `${categories.find((p) => p.id === c.parentId)?.name ?? ""} › ${c.name}`
+                          : c.name}
                       </span>
                     </button>
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {type !== "transfer" && (
+            <div>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={splitMode}
+                  onChange={(e) => {
+                    setSplitMode(e.target.checked);
+                    if (e.target.checked && splits.length === 0) {
+                      const num = Number(amountStr) || 0;
+                      setSplits([
+                        { categoryId, amount: num ? String(Math.round(num / 2)) : "" },
+                        {
+                          categoryId:
+                            filteredCategories.find((c) => c.id !== categoryId)?.id ?? "",
+                          amount: num ? String(Math.round(num - num / 2)) : "",
+                        },
+                      ]);
+                    }
+                  }}
+                  className="size-4"
+                />
+                Pecah ke beberapa kategori (split)
+              </label>
+              {splitMode && (
+                <div className="mt-2">
+                  <SplitEditor
+                    splits={splits}
+                    onChange={setSplits}
+                    categories={filteredCategories}
+                    totalAmount={
+                      (currency || "IDR").toUpperCase() !==
+                      (user?.currency || "IDR").trim().toUpperCase()
+                        ? convertToBaseAmount(
+                            Number(amountStr) || 0,
+                            Number(fxRateStr.replace(",", ".")) || 0
+                          )
+                        : Number(amountStr) || 0
+                    }
+                  />
+                  <p className="mt-1 text-caption text-text-2">
+                    Anggaran & laporan menghitung per kategori split; saldo
+                    dompet berubah sekali sebesar nominal total.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
@@ -355,6 +584,13 @@ export function QuickAddModal() {
               onChange={(e) => setNote(e.target.value)}
               className="h-12 w-full rounded-tile border border-line bg-surface px-4 text-base focus:border-accent focus:outline-none"
             />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-label font-medium text-text-2">
+              Tag (opsional)
+            </label>
+            <TagInput tags={tags} onChange={setTags} />
           </div>
 
           {error && <p className="text-caption font-medium text-negative">{error}</p>}

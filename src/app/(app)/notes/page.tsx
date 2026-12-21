@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { BookOpen, Plus, Trash2, Pin, PinOff, Pencil, Search, X } from "lucide-react";
+import { BookOpen, Plus, Trash2, Pin, PinOff, Pencil, Search, X, Link2 } from "lucide-react";
+import { DateField } from "@/components/date-field";
+import { Money } from "@/components/money";
 import { formatDateID } from "@/lib/format";
+import { useApp } from "@/components/providers";
 
 type NoteRow = {
   id: string;
@@ -11,7 +14,32 @@ type NoteRow = {
   noteDate: string;
   pinned?: boolean;
   tags?: string[];
+  transactionId?: string | null;
+  linkedTransaction?: {
+    id: string;
+    type: string | null;
+    amount: number | null;
+    merchant: string | null;
+    categoryName: string | null;
+    walletName: string | null;
+    occurredAt: string | null;
+  } | null;
 };
+
+type TxnOption = {
+  id: string;
+  type: string;
+  amount: number;
+  merchant: string | null;
+  categoryName: string;
+  walletName: string;
+  occurredAt: string;
+};
+
+function txnLabel(t: TxnOption): string {
+  const sign = t.type === "expense" ? "-" : t.type === "income" ? "+" : "";
+  return `${formatDateID(t.occurredAt)} · ${t.merchant || t.categoryName} · ${sign}Rp ${Math.round(t.amount).toLocaleString("id-ID")} · ${t.walletName}`;
+}
 
 function parseTags(raw: string): string[] {
   return raw
@@ -22,11 +50,16 @@ function parseTags(raw: string): string[] {
 }
 
 export default function NotesPage() {
+  const { t } = useApp();
   const [notes, setNotes] = useState<NoteRow[]>([]);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [tagsInput, setTagsInput] = useState("");
   const [pinnedNew, setPinnedNew] = useState(false);
+  const [noteDate, setNoteDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [transactionId, setTransactionId] = useState("");
+  const [txnOptions, setTxnOptions] = useState<TxnOption[]>([]);
+  const [pageError, setPageError] = useState("");
   const [search, setSearch] = useState("");
 
   // Dialog edit catatan
@@ -35,11 +68,17 @@ export default function NotesPage() {
   const [editBody, setEditBody] = useState("");
   const [editTags, setEditTags] = useState("");
   const [editPinned, setEditPinned] = useState(false);
+  const [editNoteDate, setEditNoteDate] = useState("");
+  const [editTransactionId, setEditTransactionId] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/planning?kind=notes");
+    const [res, tRes] = await Promise.all([
+      fetch("/api/planning?kind=notes"),
+      fetch("/api/transactions?limit=50"),
+    ]);
     if (res.ok) setNotes((await res.json()).notes ?? []);
+    if (tRes.ok) setTxnOptions((await tRes.json()).transactions ?? []);
   }, []);
 
   useEffect(() => {
@@ -49,7 +88,8 @@ export default function NotesPage() {
   async function addNote(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !body.trim()) return;
-    await fetch("/api/planning", {
+    setPageError("");
+    const res = await fetch("/api/planning", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -58,17 +98,25 @@ export default function NotesPage() {
         body: body.trim(),
         pinned: pinnedNew,
         tags: parseTags(tagsInput),
+        noteDate,
+        transactionId: transactionId || null,
       }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setPageError(data.error || "Gagal menyimpan catatan.");
+      return;
+    }
     setTitle("");
     setBody("");
     setTagsInput("");
     setPinnedNew(false);
+    setTransactionId("");
     load();
   }
 
   async function updateNote(note: NoteRow, patch: Partial<NoteRow>) {
-    await fetch("/api/planning", {
+    const res = await fetch("/api/planning", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -78,8 +126,16 @@ export default function NotesPage() {
         body: patch.body ?? note.body,
         pinned: patch.pinned ?? note.pinned ?? false,
         tags: patch.tags ?? note.tags ?? [],
+        noteDate: patch.noteDate ?? note.noteDate,
+        transactionId:
+          patch.transactionId !== undefined ? patch.transactionId : note.transactionId ?? null,
       }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setPageError(data.error || "Gagal memperbarui catatan.");
+      return;
+    }
     load();
   }
 
@@ -89,6 +145,8 @@ export default function NotesPage() {
     setEditBody(n.body);
     setEditTags((n.tags ?? []).join(", "));
     setEditPinned(Boolean(n.pinned));
+    setEditNoteDate(n.noteDate);
+    setEditTransactionId(n.transactionId ?? "");
   }
 
   async function submitEdit(e: React.FormEvent) {
@@ -101,6 +159,8 @@ export default function NotesPage() {
         body: editBody.trim(),
         pinned: editPinned,
         tags: parseTags(editTags),
+        noteDate: editNoteDate,
+        transactionId: editTransactionId || null,
       });
       setEditNote(null);
     } finally {
@@ -131,7 +191,7 @@ export default function NotesPage() {
   return (
     <div className="space-y-0 md:space-y-6">
       <section className="rounded-b-sheet bg-hero px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-10 text-white md:rounded-sheet md:p-8">
-        <h1 className="text-2xl font-semibold lg:text-3xl">Catatan Keuangan</h1>
+        <h1 className="text-2xl font-semibold lg:text-3xl">{t("notesTitle")}</h1>
         <p className="mt-0.5 text-sm text-white/80">
           Jurnal bulanan, rencana belanja, dan evaluasi finansial pribadi
         </p>
@@ -202,6 +262,19 @@ export default function NotesPage() {
                     </div>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-text-2">{n.body}</p>
+                  {n.linkedTransaction && (
+                    <p className="mt-2.5 flex items-center gap-1.5 rounded-tile bg-surface-2 px-3 py-2 text-caption text-text-2 md:bg-surface-2">
+                      <Link2 className="size-3.5 shrink-0 text-accent" />
+                      <span>
+                        Terhubung: {n.linkedTransaction.merchant || n.linkedTransaction.categoryName || "Transaksi"}
+                        {n.linkedTransaction.amount != null && (
+                          <> · <Money value={n.linkedTransaction.type === "expense" ? -n.linkedTransaction.amount : n.linkedTransaction.amount} className="text-text" /></>
+                        )}
+                        {n.linkedTransaction.walletName ? ` · ${n.linkedTransaction.walletName}` : ""}
+                        {n.linkedTransaction.occurredAt ? ` · ${formatDateID(n.linkedTransaction.occurredAt)}` : ""}
+                      </span>
+                    </p>
+                  )}
                   {(n.pinned || (n.tags ?? []).length > 0) && (
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       {n.pinned && (
@@ -255,6 +328,20 @@ export default function NotesPage() {
               onChange={(e) => setTagsInput(e.target.value)}
               className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base focus:border-accent focus:outline-none"
             />
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Tanggal catatan</span>
+              <DateField value={noteDate} onChange={setNoteDate} ariaLabel="Tanggal catatan" className="h-12 rounded-tile border border-line bg-surface-2 px-4 text-base" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Hubungkan ke transaksi (opsional)</span>
+              <select value={transactionId} onChange={(e) => setTransactionId(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-base">
+                <option value="">Tanpa tautan transaksi</option>
+                {txnOptions.map((t) => (
+                  <option key={t.id} value={t.id}>{txnLabel(t)}</option>
+                ))}
+              </select>
+            </label>
+            {pageError && <p className="text-caption font-medium text-negative" role="alert">{pageError}</p>}
             <label className="flex items-center gap-2 text-sm text-text-2">
               <input
                 type="checkbox"
@@ -321,6 +408,22 @@ export default function NotesPage() {
               onChange={(e) => setEditTags(e.target.value)}
               className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base focus:border-accent focus:outline-none"
             />
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Tanggal catatan</span>
+              <DateField value={editNoteDate} onChange={setEditNoteDate} ariaLabel="Tanggal catatan" className="h-12 rounded-tile border border-line bg-surface-2 px-4 text-base" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Hubungkan ke transaksi (opsional)</span>
+              <select value={editTransactionId} onChange={(e) => setEditTransactionId(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-base">
+                <option value="">Tanpa tautan transaksi</option>
+                {txnOptions.map((t) => (
+                  <option key={t.id} value={t.id}>{txnLabel(t)}</option>
+                ))}
+                {editTransactionId && !txnOptions.some((t) => t.id === editTransactionId) && (
+                  <option value={editTransactionId}>Transaksi tertaut saat ini</option>
+                )}
+              </select>
+            </label>
             <label className="flex items-center gap-2 text-sm text-text-2">
               <input
                 type="checkbox"

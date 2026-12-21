@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { CheckCircle2, Plus, Receipt, Trash2 } from "lucide-react";
+import { CheckCircle2, Plus, Receipt, Trash2, AlertTriangle, X } from "lucide-react";
 import { Money } from "@/components/money";
 import { formatDateID } from "@/lib/format";
 import { useApp } from "@/components/providers";
@@ -19,27 +19,39 @@ type Bill = {
   walletName?: string | null;
   categoryName?: string | null;
   reminderDays?: number | null;
+  overdue?: boolean;
+  overdueDays?: number;
 };
 
 const FREQUENCY_LABELS: Record<string, string> = {
   once: "Sekali",
   weekly: "Mingguan",
+  biweekly: "2 Mingguan",
   monthly: "Bulanan",
+  quarterly: "3 Bulanan",
+  semiannual: "6 Bulanan",
   yearly: "Tahunan",
 };
 
 export default function BillsPage() {
-  const { triggerRefresh } = useApp();
+  const { triggerRefresh, t } = useApp();
   const [bills, setBills] = useState<Bill[]>([]);
   const [wallets, setWallets] = useState<{ id: string; name: string }[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [frequency, setFrequency] = useState<"once" | "weekly" | "monthly" | "yearly">("monthly");
+  const [frequency, setFrequency] = useState<string>("monthly");
   const [walletId, setWalletId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [reminderDays, setReminderDays] = useState("3");
+  const [pageError, setPageError] = useState("");
+  const [payTarget, setPayTarget] = useState<Bill | null>(null);
+  const [payAmount, setPayAmount] = useState("");
+  const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [payWalletId, setPayWalletId] = useState("");
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState("");
 
   const load = useCallback(async () => {
     const [bRes, wRes, cRes] = await Promise.all([
@@ -62,7 +74,8 @@ export default function BillsPage() {
   async function addBill(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || !Number(amount)) return;
-    await fetch("/api/planning", {
+    setPageError("");
+    const res = await fetch("/api/planning", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -76,21 +89,63 @@ export default function BillsPage() {
         reminderDays: reminderDays === "" ? null : Number(reminderDays),
       }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setPageError(data.error || "Gagal menyimpan tagihan.");
+      return;
+    }
     setName("");
     setAmount("");
     load();
   }
 
-  async function payBill(bill: Bill) {
-    const walletId = bill.walletId || wallets[0]?.id;
-    if (!walletId) return alert("Buat dompet terlebih dahulu");
-    await fetch("/api/planning", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "pay_bill", id: bill.id, walletId }),
-    });
-    triggerRefresh();
-    load();
+  function openPay(bill: Bill) {
+    setPayTarget(bill);
+    setPayAmount(String(Math.round(bill.amount)));
+    setPayDate(new Date().toISOString().slice(0, 10));
+    setPayWalletId(bill.walletId || wallets[0]?.id || "");
+    setPayError("");
+  }
+
+  async function payBill(e: React.FormEvent) {
+    e.preventDefault();
+    if (!payTarget) return;
+    if (!payWalletId) {
+      setPayError("Pilih dompet pembayaran terlebih dahulu.");
+      return;
+    }
+    const num = Number(payAmount);
+    if (!num || num <= 0) {
+      setPayError("Nominal pembayaran harus lebih dari 0.");
+      return;
+    }
+    setPaying(true);
+    setPayError("");
+    try {
+      const res = await fetch("/api/planning", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "pay_bill",
+          id: payTarget.id,
+          walletId: payWalletId,
+          amount: num,
+          paidDate: payDate,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPayError(data.error || "Gagal mencatat pelunasan.");
+        return;
+      }
+      setPayTarget(null);
+      triggerRefresh();
+      load();
+    } catch {
+      setPayError("Terjadi kesalahan jaringan.");
+    } finally {
+      setPaying(false);
+    }
   }
 
   async function deleteBill(id: string) {
@@ -103,11 +158,12 @@ export default function BillsPage() {
   }
 
   return (
+    <>
     <div className="space-y-0 md:space-y-6">
       <section className="rounded-b-sheet bg-hero px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-10 text-white md:rounded-sheet md:p-8">
-        <h1 className="text-2xl font-semibold lg:text-3xl">Tagihan Berulang</h1>
+        <h1 className="text-2xl font-semibold lg:text-3xl">{t("billsTitle")}</h1>
         <p className="mt-0.5 text-sm text-white/80">
-          Tandai lunas sekali ketuk dan otomatis tercatat sebagai pengeluaran
+          Tandai lunas dan otomatis tercatat sebagai pengeluaran; tagihan berulang dibuatkan periode berikutnya
         </p>
       </section>
 
@@ -116,6 +172,11 @@ export default function BillsPage() {
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <Receipt className="size-5 text-accent" /> Daftar Tagihan
           </h2>
+          {pageError && (
+            <p className="rounded-tile bg-negative/10 px-4 py-3 text-sm text-negative" role="alert">
+              {pageError}
+            </p>
+          )}
           {bills.length === 0 ? (
             <p className="rounded-tile bg-surface-2 p-8 text-center text-sm text-text-2">
               Belum ada tagihan (listrik, internet, kos, langganan).
@@ -125,7 +186,14 @@ export default function BillsPage() {
               {bills.map((b) => (
                 <li key={b.id} className="flex items-center justify-between gap-3 py-3.5">
                   <div>
-                    <p className="font-semibold">{b.name}</p>
+                    <p className="flex flex-wrap items-center gap-2 font-semibold">
+                      {b.name}
+                      {b.overdue && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-negative/10 px-2.5 py-0.5 text-[11px] font-semibold text-negative">
+                          <AlertTriangle className="size-3" /> Terlambat {b.overdueDays} hari
+                        </span>
+                      )}
+                    </p>
                     <p className="text-caption text-text-2">
                       Jatuh tempo: {formatDateID(b.dueDate)} ·{" "}
                       {FREQUENCY_LABELS[b.frequency] ?? b.frequency}
@@ -134,6 +202,7 @@ export default function BillsPage() {
                       {b.reminderDays != null
                         ? ` · Pengingat ${b.reminderDays} hari sebelumnya`
                         : ""}
+                      {b.paidAt ? ` · Lunas ${formatDateID(b.paidAt)}` : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -145,7 +214,7 @@ export default function BillsPage() {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => payBill(b)}
+                        onClick={() => openPay(b)}
                         className="rounded-full bg-ink px-3.5 py-1.5 text-xs font-semibold text-on-ink dark:bg-white dark:text-ink"
                       >
                         Tandai Lunas
@@ -263,5 +332,48 @@ export default function BillsPage() {
         </section>
       </div>
     </div>
+
+      {payTarget && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={() => setPayTarget(null)}>
+          <form onSubmit={payBill} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Bayar tagihan ${payTarget.name}`} className="w-full max-w-md space-y-4 rounded-t-sheet bg-surface p-6 sm:rounded-sheet dark:border dark:border-line">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">Bayar Tagihan</h3>
+              <button type="button" aria-label="Tutup" onClick={() => setPayTarget(null)} className="grid size-9 place-items-center rounded-full bg-surface-2 text-text-2 hover:text-text">
+                <X className="size-4" />
+              </button>
+            </div>
+            <p className="text-sm text-text-2">
+              {payTarget.name} · jatuh tempo {formatDateID(payTarget.dueDate)} · nominal tagihan{" "}
+              <Money value={payTarget.amount} className="text-text" />
+              {payTarget.frequency !== "once" ? ". Setelah lunas, tagihan periode berikutnya otomatis dibuat." : ""}
+            </p>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Nominal dibayar (Rp)</span>
+              <input type="number" min="1" required autoFocus value={payAmount} onChange={(e) => setPayAmount(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular focus:border-accent focus:outline-none" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Tanggal bayar{payDate ? ` — ${formatDateID(payDate)}` : ""}</span>
+              <DateField value={payDate} onChange={setPayDate} ariaLabel="Tanggal bayar tagihan" className="h-12 rounded-tile border border-line bg-surface-2 px-4 text-base" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Dompet pembayaran</span>
+              <select value={payWalletId} onChange={(e) => setPayWalletId(e.target.value)} className="h-12 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-base">
+                <option value="">Pilih dompet</option>
+                {wallets.map((w) => (
+                  <option key={w.id} value={w.id}>{w.name}</option>
+                ))}
+              </select>
+            </label>
+            {payError && <p className="text-caption font-medium text-negative" role="alert">{payError}</p>}
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setPayTarget(null)} className="h-12 flex-1 rounded-full bg-surface-2 text-sm font-semibold text-text-2">Batal</button>
+              <button type="submit" disabled={paying} className="h-12 flex-1 rounded-full bg-ink text-sm font-semibold text-on-ink disabled:opacity-60 dark:bg-white dark:text-ink">
+                {paying ? "Menyimpan..." : "Catat Lunas"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
   );
 }

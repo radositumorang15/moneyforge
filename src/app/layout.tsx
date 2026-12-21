@@ -16,6 +16,17 @@ export const metadata: Metadata = {
   },
   description:
     "Catat pemasukan, pengeluaran, anggaran, dan pantau portofolio investasi pribadi di satu tempat.",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/icon.svg", type: "image/svg+xml" }],
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Duitku",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
