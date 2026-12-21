@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowRight, Check, Flame, Landmark, Smartphone, Wallet } from "lucide-react";
+import { ArrowRight, Check, CreditCard, Flame, Landmark, MoreHorizontal, Smartphone, Wallet } from "lucide-react";
+import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES, formatMoneyText } from "@/lib/format";
 import { DayPicker } from "@/components/day-picker";
 
 export default function OnboardingPage() {
@@ -11,8 +12,14 @@ export default function OnboardingPage() {
   const [currency, setCurrency] = useState<"IDR" | "USD" | "SGD" | "MYR">("IDR");
   const [monthStartDay, setMonthStartDay] = useState(1);
   const [walletName, setWalletName] = useState("BCA Utama");
-  const [walletType, setWalletType] = useState<"bank" | "ewallet" | "cash">("bank");
-  const [openingBalance, setOpeningBalance] = useState("5000000");
+  const [walletType, setWalletType] = useState<"bank" | "ewallet" | "cash" | "credit_card" | "other">("bank");
+  const [openingBalance, setOpeningBalance] = useState("0");
+  const [expenseCats, setExpenseCats] = useState<string[]>(
+    DEFAULT_EXPENSE_CATEGORIES.map((c) => c.name)
+  );
+  const [incomeCats, setIncomeCats] = useState<string[]>(
+    DEFAULT_INCOME_CATEGORIES.map((c) => c.name)
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -29,6 +36,8 @@ export default function OnboardingPage() {
           walletName: walletName.trim() || "Dompet Utama",
           walletType,
           openingBalance: Number(openingBalance) || 0,
+          expenseCategories: expenseCats,
+          incomeCategories: incomeCats,
         }),
       });
       const data = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -71,7 +80,7 @@ export default function OnboardingPage() {
       </div>
 
       {/* Main Card */}
-      <div className="mx-auto my-8 w-full max-w-lg">
+      <div className="mx-auto my-8 w-full max-w-lg overflow-y-auto">
         {step === 1 && (
           <div className="space-y-6">
             <div>
@@ -128,12 +137,14 @@ export default function OnboardingPage() {
               </h1>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
               {(
                 [
                   { id: "bank", label: "Bank", icon: Landmark },
                   { id: "ewallet", label: "E-Wallet", icon: Smartphone },
                   { id: "cash", label: "Tunai", icon: Wallet },
+                  { id: "credit_card", label: "Kartu Kredit", icon: CreditCard },
+                  { id: "other", label: "Lainnya", icon: MoreHorizontal },
                 ] as const
               ).map((w) => {
                 const Icon = w.icon;
@@ -147,6 +158,8 @@ export default function OnboardingPage() {
                       if (w.id === "ewallet") setWalletName("GoPay");
                       if (w.id === "cash") setWalletName("Dompet Tunai");
                       if (w.id === "bank") setWalletName("BCA Utama");
+                      if (w.id === "credit_card") setWalletName("Kartu Kredit");
+                      if (w.id === "other") setWalletName("Dompet Lainnya");
                     }}
                     className={`flex flex-col items-center gap-2 rounded-card p-4 transition ${
                       active ? "bg-white text-ink shadow-float" : "glass text-white"
@@ -191,11 +204,85 @@ export default function OnboardingPage() {
             <div>
               <p className="text-caption font-medium text-white/80">Langkah 3 dari 3</p>
               <h1 className="mt-2 text-[36px] font-medium leading-[1.1] tracking-[-0.03em] sm:text-5xl">
-                Siap Memulai!
+                Pilih Kategori Bawaan
               </h1>
               <p className="mt-2 text-sm text-white/85">
-                Kami sudah menyiapkan kategori pengeluaran & pemasukan bawaan Indonesia serta portofolio investasi pertamamu.
+                Centang kategori yang ingin disiapkan. Kategori bisa ditambah,
+                diubah, atau diarsipkan kapan saja di menu Kategori.
               </p>
+            </div>
+
+            <div className="glass space-y-4 rounded-card p-5">
+              <div>
+                <p className="mb-2 text-sm font-semibold">
+                  Pengeluaran ({expenseCats.length}/{DEFAULT_EXPENSE_CATEGORIES.length})
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {DEFAULT_EXPENSE_CATEGORIES.map((c) => {
+                    const active = expenseCats.includes(c.name);
+                    return (
+                      <button
+                        key={c.name}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setExpenseCats(
+                            active
+                              ? expenseCats.filter((n) => n !== c.name)
+                              : [...expenseCats, c.name]
+                          )
+                        }
+                        className={`rounded-full px-3 py-1.5 text-caption font-medium transition ${
+                          active ? "bg-white text-ink" : "bg-white/15 text-white/70"
+                        }`}
+                      >
+                        {active ? "✓ " : ""}{c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <p className="mb-2 text-sm font-semibold">
+                  Pemasukan ({incomeCats.length}/{DEFAULT_INCOME_CATEGORIES.length})
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {DEFAULT_INCOME_CATEGORIES.map((c) => {
+                    const active = incomeCats.includes(c.name);
+                    return (
+                      <button
+                        key={c.name}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setIncomeCats(
+                            active
+                              ? incomeCats.filter((n) => n !== c.name)
+                              : [...incomeCats, c.name]
+                          )
+                        }
+                        className={`rounded-full px-3 py-1.5 text-caption font-medium transition ${
+                          active ? "bg-white text-ink" : "bg-white/15 text-white/70"
+                        }`}
+                      >
+                        {active ? "✓ " : ""}{c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {(expenseCats.length === 0 || incomeCats.length === 0) && (
+                <p className="text-caption text-white/85" role="alert">
+                  Kamu belum memilih kategori{" "}
+                  {expenseCats.length === 0 && incomeCats.length === 0
+                    ? "pengeluaran dan pemasukan"
+                    : expenseCats.length === 0
+                      ? "pengeluaran"
+                      : "pemasukan"}
+                  . Transaksi membutuhkan kategori — kamu bisa membuatnya
+                  sendiri nanti di menu Kategori.
+                </p>
+              )}
             </div>
 
             <div className="glass space-y-3 rounded-card p-5 text-sm">
@@ -204,18 +291,24 @@ export default function OnboardingPage() {
                 <span className="font-semibold">{currency}</span>
               </div>
               <div className="flex justify-between">
+                <span className="text-white/75">Awal Periode</span>
+                <span className="font-semibold">Tanggal {monthStartDay}</span>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-white/75">Dompet Pertama</span>
                 <span className="font-semibold">{walletName}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-white/75">Saldo Awal</span>
                 <span className="font-semibold tabular">
-                  Rp {Number(openingBalance || 0).toLocaleString("id-ID")}
+                  {formatMoneyText(Number(openingBalance || 0), currency)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-white/75">Kategori Bawaan</span>
-                <span className="font-semibold">15 kategori siap pakai</span>
+                <span className="text-white/75">Kategori Dipilih</span>
+                <span className="font-semibold">
+                  {expenseCats.length + incomeCats.length} kategori
+                </span>
               </div>
             </div>
 

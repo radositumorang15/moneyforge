@@ -5,12 +5,16 @@ import { wallets } from "@/db/schema";
 import { getSessionUser, isMissingSchemaError, MIGRATION_REQUIRED_MESSAGE } from "@/lib/auth";
 import { getWalletsWithBalances } from "@/server/services/finance";
 
-export async function GET() {
+export async function GET(req: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const list = await getWalletsWithBalances(user.id);
-  return NextResponse.json({ wallets: list });
+  const includeArchived = new URL(req.url).searchParams.get("archived") === "1";
+  const list = await getWalletsWithBalances(user.id, includeArchived);
+  return NextResponse.json({
+    wallets: list.filter((w) => !w.archivedAt),
+    archivedWallets: includeArchived ? list.filter((w) => w.archivedAt) : [],
+  });
 }
 
 const accountNumberSchema = z
@@ -29,7 +33,7 @@ const createWalletSchema = z.object({
   type: z.enum(["cash", "bank", "ewallet", "credit_card", "other"]),
   openingBalance: z.number().default(0),
   includeInTotal: z.boolean().default(true),
-  creditLimit: z.number().nullable().optional(),
+  creditLimit: z.number().nonnegative("Limit kartu kredit tidak boleh negatif").nullable().optional(),
   statementDay: z.number().int().min(1).max(31).nullable().optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
   cardLast4: z.string().max(4).nullable().optional(),
