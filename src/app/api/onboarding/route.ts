@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
+import { db, sqlClient } from "@/db";
 import { users, wallets, portfolios } from "@/db/schema";
 import { getSessionUser, seedDefaultCategories } from "@/lib/auth";
 
@@ -14,55 +14,78 @@ const onboardingSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const user = await getSessionUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  try {
+    const user = await getSessionUser();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const body = await req.json();
-  const parsed = onboardingSchema.safeParse(body);
-  if (!parsed.success) {
+    const body = await req.json().catch(() => null);
+    const parsed = onboardingSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Data tidak valid" },
+        { status: 400 }
+      );
+    }
+
+    const { currency, monthStartDay, walletName, walletType, openingBalance } = parsed.data;
+
+    // Kategori bawaan (idempoten: onConflictDoNothing di seed).
+    await seedDefaultCategories(user.id);
+
+    // Dompet pertama: hanya buat bila user belum punya dompet, agar
+    // percobaan ulang onboarding tidak menggandakan dompet.
+    // Insert raw SQL hanya kolom lama: insert Drizzle menyebut kolom baru
+    // account_number (placeholder default) sehingga gagal 500 sebelum
+    // migrasi database dijalankan.
+    const existingWallets = await db
+      .select({ id: wallets.id })
+      .from(wallets)
+      .where(eq(wallets.userId, user.id))
+      .limit(1);
+
+    if (existingWallets.length === 0) {
+      const cardLast4 = String(Math.floor(1000 + Math.random() * 9000));
+      await sqlClient`
+        INSERT INTO duitku.wallets
+          (user_id, type, name, opening_balance, include_in_total, card_last4)
+        VALUES
+          (${user.id}::uuid, ${walletType}::duitku.wallet_type, ${walletName},
+           ${openingBalance.toFixed(2)}, true, ${cardLast4})
+      `;
+    }
+
+    // Portofolio bawaan (idempoten).
+    const existingPortfolios = await db
+      .select({ id: portfolios.id })
+      .from(portfolios)
+      .where(eq(portfolios.userId, user.id))
+      .limit(1);
+
+    if (existingPortfolios.length === 0) {
+      await sqlClient`
+        INSERT INTO duitku.portfolios (user_id, name, broker)
+        VALUES (${user.id}::uuid, 'Portofolio Utama', 'Umum')
+      `;
+    }
+
+    // Tandai selesai TERAKHIR: bila langkah di atas gagal, user tetap di
+    // onboarding dan bisa mencoba lagi tanpa keadaan setengah jadi.
+    await db
+      .update(users)
+      .set({
+        currency,
+        monthStartDay,
+        onboardingCompleted: true,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, user.id));
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("Onboarding error:", err);
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Data tidak valid" },
-      { status: 400 }
+      { error: "Gagal menyelesaikan pengaturan awal. Coba lagi." },
+      { status: 500 }
     );
   }
-
-  const { currency, monthStartDay, walletName, walletType, openingBalance } = parsed.data;
-
-  await db
-    .update(users)
-    .set({
-      currency,
-      monthStartDay,
-      onboardingCompleted: true,
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, user.id));
-
-  await db.insert(wallets).values({
-    userId: user.id,
-    name: walletName,
-    type: walletType,
-    openingBalance: openingBalance.toFixed(2),
-    includeInTotal: true,
-    cardLast4: String(Math.floor(1000 + Math.random() * 9000)),
-  });
-
-  await seedDefaultCategories(user.id);
-
-  // Create default portfolio
-  const existingPortfolios = await db
-    .select({ id: portfolios.id })
-    .from(portfolios)
-    .where(eq(portfolios.userId, user.id))
-    .limit(1);
-
-  if (existingPortfolios.length === 0) {
-    await db.insert(portfolios).values({
-      userId: user.id,
-      name: "Portofolio Utama",
-      broker: "Umum",
-    });
-  }
-
-  return NextResponse.json({ ok: true });
 }

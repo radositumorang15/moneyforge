@@ -5,6 +5,7 @@ import { X, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Check } from "lucide-re
 import { useApp } from "./providers";
 import { CategoryIcon } from "./category-icon";
 import { formatDateTimeID } from "@/lib/format";
+import { DateTimeField } from "./date-field";
 
 type WalletOption = {
   id: string;
@@ -333,11 +334,11 @@ export function QuickAddModal() {
               <label className="mb-1 block text-label font-medium text-text-2">
                 Tanggal & Waktu{occurredAt ? ` — ${formatDateTimeID(occurredAt)}` : ""}
               </label>
-              <input
-                type="datetime-local"
+              <DateTimeField
                 value={occurredAt}
-                onChange={(e) => setOccurredAt(e.target.value)}
-                className="h-12 w-full rounded-tile border border-line bg-surface px-3 text-base focus:border-accent focus:outline-none"
+                onChange={setOccurredAt}
+                ariaLabel="Tanggal dan waktu transaksi"
+                className="h-12 rounded-tile border border-line bg-surface px-3 text-base"
               />
             </div>
           </div>
