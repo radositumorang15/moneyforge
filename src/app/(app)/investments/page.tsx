@@ -8,6 +8,7 @@ import {
   Info,
   Trash2,
   Briefcase,
+  X,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -77,7 +78,7 @@ type InvData = {
 export default function InvestmentsPage() {
   const [data, setData] = useState<InvData | null>(null);
   const [wallets, setWallets] = useState<{ id: string; name: string }[]>([]);
-  const [modal, setModal] = useState<"none" | "asset" | "txn" | "portfolio">("none");
+  const [modal, setModal] = useState<"none" | "asset" | "txn" | "portfolio" | "price">("none");
 
   // Asset form
   const [aType, setAType] = useState("stock");
@@ -97,6 +98,11 @@ export default function InvestmentsPage() {
   const [tPrice, setTPrice] = useState("");
   const [tFee, setTFee] = useState("0");
   const [tWalletId, setTWalletId] = useState("");
+  const [tDate, setTDate] = useState(() => new Date().toISOString().slice(0, 10));
+
+  // Dialog perbarui harga (pengganti prompt)
+  const [priceAsset, setPriceAsset] = useState<{ id: string; symbol: string; current: number } | null>(null);
+  const [newPrice, setNewPrice] = useState("");
 
   const load = useCallback(async () => {
     const [invRes, wRes] = await Promise.all([
@@ -169,6 +175,7 @@ export default function InvestmentsPage() {
         price: Number(tPrice) || 0,
         fee: Number(tFee) || 0,
         sourceWalletId: tWalletId || null,
+        executedAt: tDate ? new Date(`${tDate}T12:00:00`).toISOString() : undefined,
       }),
     });
     setTQty("");
@@ -178,15 +185,23 @@ export default function InvestmentsPage() {
     load();
   }
 
-  async function updatePrice(assetId: string, symbol: string, current: number) {
-    const val = prompt(`Perbarui harga terkini untuk ${symbol} (Rp):`, String(current));
-    const num = Number(val);
-    if (!num || num <= 0) return;
+  function openUpdatePrice(assetId: string, symbol: string, current: number) {
+    setPriceAsset({ id: assetId, symbol, current });
+    setNewPrice(String(current || ""));
+    setModal("price");
+  }
+
+  async function submitUpdatePrice(e: React.FormEvent) {
+    e.preventDefault();
+    const num = Number(newPrice);
+    if (!priceAsset || !num || num <= 0) return;
     await fetch("/api/investments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "update_price", assetId, price: num }),
+      body: JSON.stringify({ action: "update_price", assetId: priceAsset.id, price: num }),
     });
+    setPriceAsset(null);
+    setModal("none");
     load();
   }
 
@@ -271,11 +286,11 @@ export default function InvestmentsPage() {
 
         <div className="mt-5 grid grid-cols-3 gap-2.5 sm:max-w-xl">
           <div className="glass rounded-tile p-3">
-            <p className="text-[11px] text-white/75">Unrealized P/L</p>
+            <p className="text-[11px] text-white/75">Untung/Rugi Belum Terealisasi</p>
             <Money value={sum?.totalUnrealizedPL ?? 0} showPlus className="mt-1 block text-sm sm:text-base" />
           </div>
           <div className="glass rounded-tile p-3">
-            <p className="text-[11px] text-white/75">Realized P/L</p>
+            <p className="text-[11px] text-white/75">Untung/Rugi Terealisasi</p>
             <Money value={sum?.totalRealizedPL ?? 0} showPlus className="mt-1 block text-sm sm:text-base" />
           </div>
           <div className="glass rounded-tile p-3">
@@ -290,7 +305,7 @@ export default function InvestmentsPage() {
         {/* Disclaimer per PRD Section 7 */}
         <div className="flex items-center gap-2.5 rounded-tile bg-surface-2 px-4 py-3 text-caption text-text-2 md:bg-surface md:shadow-xs dark:border dark:border-line">
           <Info className="size-4 shrink-0 text-accent" />
-          Data portofolio bersifat informasi pencatatan pribadi (metode average cost) dan bukan merupakan saran investasi.
+          Data portofolio bersifat informasi pencatatan pribadi (metode harga rata-rata) dan bukan merupakan saran investasi.
         </div>
 
         <div className="grid gap-6 lg:grid-cols-12">
@@ -332,9 +347,9 @@ export default function InvestmentsPage() {
                         <td className="py-3 text-right">
                           <button
                             type="button"
-                            onClick={() => updatePrice(p.assetId, p.symbol, p.lastPrice)}
+                            onClick={() => openUpdatePrice(p.assetId, p.symbol, p.lastPrice)}
                             className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium hover:bg-ember-100 hover:text-ember-700"
-                            title="Klik untuk update harga manual"
+                            title="Klik untuk memperbarui harga manual"
                           >
                             <Money value={p.lastPrice} className="text-xs" />
                             <RefreshCw className="size-3" />
@@ -421,7 +436,7 @@ export default function InvestmentsPage() {
                 <li key={t.id} className="flex items-center justify-between py-3 text-sm">
                   <div>
                     <p className="font-semibold">
-                      <span className="uppercase text-accent">{t.kind}</span> · {t.assetSymbol} ({t.assetName})
+                      <span className="uppercase text-accent">{t.kind === "buy" ? "Beli" : t.kind === "sell" ? "Jual" : t.kind === "dividend" ? "Dividen" : t.kind}</span> · {t.assetSymbol} ({t.assetName})
                     </p>
                     <p className="text-caption text-text-2">
                       {formatDateID(t.executedAt)} · {t.portfolioName} · {t.quantity} unit @{" "}
@@ -432,6 +447,7 @@ export default function InvestmentsPage() {
                     <Money value={t.quantity * t.price} />
                     <button
                       type="button"
+                      aria-label={`Hapus transaksi investasi ${t.assetSymbol}`}
                       onClick={() => deleteInvTxn(t.id)}
                       className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
                     >
@@ -457,7 +473,17 @@ export default function InvestmentsPage() {
           >
             {modal === "portfolio" && (
               <form onSubmit={createPortfolio} className="space-y-4">
-                <h3 className="text-lg font-semibold">Tambah Portofolio</h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold">Tambah Portofolio</h3>
+                  <button
+                    type="button"
+                    aria-label="Tutup"
+                    onClick={() => setModal("none")}
+                    className="grid size-9 place-items-center rounded-full bg-surface-2 text-text-2 hover:text-text"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
                 <input
                   required
                   placeholder="Nama portofolio (mis. Saham IDX)"
@@ -466,23 +492,42 @@ export default function InvestmentsPage() {
                   className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base"
                 />
                 <input
-                  placeholder="Broker / Platform (mis. Stockbit, Bibit)"
+                  placeholder="Sekuritas / Platform (mis. Stockbit, Bibit)"
                   value={pBroker}
                   onChange={(e) => setPBroker(e.target.value)}
                   className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base"
                 />
-                <button
-                  type="submit"
-                  className="h-12 w-full rounded-full bg-ink text-sm font-semibold text-on-ink dark:bg-white dark:text-ink"
-                >
-                  Simpan Portofolio
-                </button>
+<div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModal("none")}
+                    className="h-12 flex-1 rounded-full bg-surface-2 text-sm font-semibold text-text-2"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="h-12 flex-1 rounded-full bg-ink text-sm font-semibold text-on-ink dark:bg-white dark:text-ink"
+                  >
+                    Simpan Portofolio
+                  </button>
+                </div>
               </form>
             )}
 
             {modal === "asset" && (
               <form onSubmit={createAsset} className="space-y-4">
-                <h3 className="text-lg font-semibold">Tambah Aset Baru</h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold">Tambah Aset Baru</h3>
+                  <button
+                    type="button"
+                    aria-label="Tutup"
+                    onClick={() => setModal("none")}
+                    className="grid size-9 place-items-center rounded-full bg-surface-2 text-text-2 hover:text-text"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
                 <select
                   value={aType}
                   onChange={(e) => setAType(e.target.value)}
@@ -496,7 +541,7 @@ export default function InvestmentsPage() {
                 </select>
                 <input
                   required
-                  placeholder="Kode / Ticker (mis. BBCA, ANTM, BTC, SBN)"
+                  placeholder="Kode aset (mis. BBCA, ANTM, BTC, SBN)"
                   value={aSymbol}
                   onChange={(e) => setASymbol(e.target.value)}
                   className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base uppercase"
@@ -515,18 +560,37 @@ export default function InvestmentsPage() {
                   onChange={(e) => setAPrice(e.target.value)}
                   className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base"
                 />
-                <button
-                  type="submit"
-                  className="h-12 w-full rounded-full bg-ink text-sm font-semibold text-on-ink dark:bg-white dark:text-ink"
-                >
-                  Simpan Aset
-                </button>
+<div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModal("none")}
+                    className="h-12 flex-1 rounded-full bg-surface-2 text-sm font-semibold text-text-2"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="h-12 flex-1 rounded-full bg-ink text-sm font-semibold text-on-ink dark:bg-white dark:text-ink"
+                  >
+                    Simpan Aset
+                  </button>
+                </div>
               </form>
             )}
 
             {modal === "txn" && (
               <form onSubmit={recordTxn} className="space-y-3.5">
-                <h3 className="text-lg font-semibold">Catat Transaksi Investasi</h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold">Catat Transaksi Investasi</h3>
+                  <button
+                    type="button"
+                    aria-label="Tutup"
+                    onClick={() => setModal("none")}
+                    className="grid size-9 place-items-center rounded-full bg-surface-2 text-text-2 hover:text-text"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
                 <div className="grid grid-cols-3 gap-2">
                   {(["buy", "sell", "dividend"] as const).map((k) => (
                     <button
@@ -594,11 +658,24 @@ export default function InvestmentsPage() {
 
                 <input
                   type="number"
-                  placeholder="Biaya / Fee (Rp)"
+                  placeholder="Biaya transaksi (Rp)"
                   value={tFee}
                   onChange={(e) => setTFee(e.target.value)}
                   className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-sm"
                 />
+
+                <div>
+                  <label htmlFor="txn-date" className="mb-1 block text-label text-text-2">
+                    Tanggal transaksi{tDate ? ` — ${formatDateID(tDate)}` : ""}
+                  </label>
+                  <input
+                    id="txn-date"
+                    type="date"
+                    value={tDate}
+                    onChange={(e) => setTDate(e.target.value)}
+                    className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-sm"
+                  />
+                </div>
 
                 <select
                   value={tWalletId}
@@ -613,12 +690,71 @@ export default function InvestmentsPage() {
                   ))}
                 </select>
 
-                <button
-                  type="submit"
-                  className="h-12 w-full rounded-full bg-ink text-sm font-semibold text-on-ink dark:bg-white dark:text-ink"
-                >
-                  Simpan Transaksi
-                </button>
+<div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModal("none")}
+                    className="h-12 flex-1 rounded-full bg-surface-2 text-sm font-semibold text-text-2"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="h-12 flex-1 rounded-full bg-ink text-sm font-semibold text-on-ink dark:bg-white dark:text-ink"
+                  >
+                    Simpan Transaksi
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {modal === "price" && priceAsset && (
+              <form onSubmit={submitUpdatePrice} className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold">Perbarui Harga {priceAsset.symbol}</h3>
+                  <button
+                    type="button"
+                    aria-label="Tutup"
+                    onClick={() => setModal("none")}
+                    className="grid size-9 place-items-center rounded-full bg-surface-2 text-text-2 hover:text-text"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+                <p className="text-sm text-text-2">
+                  Harga tercatat saat ini: <Money value={priceAsset.current} className="text-text" />
+                </p>
+                <div>
+                  <label htmlFor="new-price" className="mb-1 block text-label text-text-2">
+                    Harga terkini per unit (Rp)
+                  </label>
+                  <input
+                    id="new-price"
+                    type="number"
+                    step="any"
+                    min={0}
+                    autoFocus
+                    value={newPrice}
+                    onChange={(e) => setNewPrice(e.target.value)}
+                    className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular focus:border-accent focus:outline-none"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModal("none")}
+                    className="h-12 flex-1 rounded-full bg-surface-2 text-sm font-semibold text-text-2"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!Number(newPrice)}
+                    className="h-12 flex-1 rounded-full bg-ink text-sm font-semibold text-on-ink disabled:opacity-60 dark:bg-white dark:text-ink"
+                  >
+                    Simpan Harga
+                  </button>
+                </div>
               </form>
             )}
           </div>

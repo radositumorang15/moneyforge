@@ -23,6 +23,7 @@ export type WalletWithBalance = {
   statementDay: number | null;
   dueDay: number | null;
   cardLast4: string | null;
+  accountNumber: string | null;
   color: string | null;
   archivedAt: string | null;
 };
@@ -43,6 +44,7 @@ export async function getWalletsWithBalances(
       w.statement_day,
       w.due_day,
       w.card_last4,
+      to_jsonb(w)->>'account_number' AS account_number,
       w.color,
       w.archived_at
     FROM duitku.wallets w
@@ -63,6 +65,7 @@ export async function getWalletsWithBalances(
     statementDay: r.statement_day != null ? Number(r.statement_day) : null,
     dueDay: r.due_day != null ? Number(r.due_day) : null,
     cardLast4: r.card_last4 ? String(r.card_last4) : null,
+    accountNumber: r.account_number ? String(r.account_number) : null,
     color: r.color ? String(r.color) : null,
     archivedAt: r.archived_at ? String(r.archived_at) : null,
   }));

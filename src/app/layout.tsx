@@ -10,7 +10,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Duitku — Aplikasi Keuangan Pribadi & Investasi",
+  title: {
+    default: "Duitku — Aplikasi Keuangan Pribadi & Investasi",
+    template: "%s — Duitku",
+  },
   description:
     "Catat pemasukan, pengeluaran, anggaran, dan pantau portofolio investasi pribadi di satu tempat.",
 };

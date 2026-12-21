@@ -1,12 +1,58 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
-import { eq, and, gt } from "drizzle-orm";
+import { eq, and, gt, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { users, sessions, categories } from "@/db/schema";
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from "./format";
 
 export const SESSION_COOKIE_NAME = "duitku_session";
 const SESSION_DAYS = 30;
+
+export type NotificationPrefs = {
+  budgetAlerts: boolean;
+  billReminders: boolean;
+  weeklySummary: boolean;
+};
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  budgetAlerts: true,
+  billReminders: true,
+  weeklySummary: false,
+};
+
+/** Gabungkan prefs tersimpan (mungkin parsial) dengan default. */
+export function normalizeNotificationPrefs(value: unknown): NotificationPrefs {
+  const v = (value ?? {}) as Partial<NotificationPrefs>;
+  return {
+    budgetAlerts: typeof v.budgetAlerts === "boolean" ? v.budgetAlerts : DEFAULT_NOTIFICATION_PREFS.budgetAlerts,
+    billReminders: typeof v.billReminders === "boolean" ? v.billReminders : DEFAULT_NOTIFICATION_PREFS.billReminders,
+    weeklySummary: typeof v.weeklySummary === "boolean" ? v.weeklySummary : DEFAULT_NOTIFICATION_PREFS.weeklySummary,
+  };
+}
+
+export const MIGRATION_REQUIRED_MESSAGE =
+  "Fitur ini membutuhkan migrasi database terbaru. Jalankan `npx tsx src/db/migrate.ts` lalu coba lagi.";
+
+/**
+ * True bila error Postgres disebabkan kolom/tabel baru yang belum ada
+ * (kode 42703 undefined_column / 42P01 undefined_table), mis. kode baru
+ * ter-deploy sebelum migrasi dijalankan.
+ */
+export function isMissingSchemaError(err: unknown): boolean {
+  let cur: unknown = err;
+  for (let depth = 0; depth < 5 && cur; depth++) {
+    const e = cur as { code?: unknown; message?: unknown; cause?: unknown };
+    if (e.code === "42703" || e.code === "42P01") return true;
+    if (
+      typeof e.message === "string" &&
+      /(column|relation) "?[\w.]+"? does not exist/.test(e.message)
+    ) {
+      return true;
+    }
+    cur = e.cause;
+  }
+  return false;
+}
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -23,7 +69,7 @@ export function verifyPassword(password: string, stored: string): boolean {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
-function hashToken(token: string): string {
+export function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
@@ -64,6 +110,24 @@ export async function destroySession() {
   });
 }
 
+/** Cabut semua sesi user kecuali sesi yang sedang dipakai (cookie saat ini). */
+export async function revokeOtherSessions(userId: string) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (token) {
+    await db
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), ne(sessions.tokenHash, hashToken(token))));
+  } else {
+    await db.delete(sessions).where(eq(sessions.userId, userId));
+  }
+}
+
+/** Cabut seluruh sesi user (mis. setelah reset kata sandi). */
+export async function revokeAllSessions(userId: string) {
+  await db.delete(sessions).where(eq(sessions.userId, userId));
+}
+
 export type SessionUser = {
   id: string;
   email: string;
@@ -74,6 +138,19 @@ export type SessionUser = {
   theme: string;
   privacyMode: boolean;
   onboardingCompleted: boolean;
+  notificationPrefs: NotificationPrefs;
+};
+
+const sessionUserFields = {
+  id: users.id,
+  email: users.email,
+  name: users.name,
+  currency: users.currency,
+  timezone: users.timezone,
+  monthStartDay: users.monthStartDay,
+  theme: users.theme,
+  privacyMode: users.privacyMode,
+  onboardingCompleted: users.onboardingCompleted,
 };
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -82,29 +159,40 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!token) return null;
 
   const tokenHash = hashToken(token);
-  const rows = await db
-    .select({
-      id: users.id,
-      email: users.email,
-      name: users.name,
-      currency: users.currency,
-      timezone: users.timezone,
-      monthStartDay: users.monthStartDay,
-      theme: users.theme,
-      privacyMode: users.privacyMode,
-      onboardingCompleted: users.onboardingCompleted,
-    })
-    .from(sessions)
-    .innerJoin(users, eq(sessions.userId, users.id))
-    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date())))
-    .limit(1);
+  const where = and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date()));
 
-  if (rows.length === 0) return null;
-  const u = rows[0];
-  return {
-    ...u,
-    currency: u.currency.trim(),
-  };
+  try {
+    const rows = await db
+      .select({ ...sessionUserFields, notificationPrefs: users.notificationPrefs })
+      .from(sessions)
+      .innerJoin(users, eq(sessions.userId, users.id))
+      .where(where)
+      .limit(1);
+    if (rows.length === 0) return null;
+    const u = rows[0];
+    return {
+      ...u,
+      currency: u.currency.trim(),
+      notificationPrefs: normalizeNotificationPrefs(u.notificationPrefs),
+    };
+  } catch (err) {
+    // Kolom notification_prefs belum ada (migrasi belum dijalankan):
+    // sesi tetap valid, prefs memakai default.
+    if (!isMissingSchemaError(err)) throw err;
+    const rows = await db
+      .select(sessionUserFields)
+      .from(sessions)
+      .innerJoin(users, eq(sessions.userId, users.id))
+      .where(where)
+      .limit(1);
+    if (rows.length === 0) return null;
+    const u = rows[0];
+    return {
+      ...u,
+      currency: u.currency.trim(),
+      notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS },
+    };
+  }
 }
 
 export async function requireUser(): Promise<SessionUser> {

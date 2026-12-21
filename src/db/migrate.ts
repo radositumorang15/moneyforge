@@ -262,6 +262,26 @@ BEGIN
   );
   CREATE INDEX IF NOT EXISTS idx_duitku_notifications_user ON duitku.notifications (user_id, created_at DESC);
 
+  -- Kolom & tabel tambahan (idempoten; aman dijalankan berulang kali,
+  -- termasuk pada database yang sudah terisi data).
+  ALTER TABLE duitku.wallets ADD COLUMN IF NOT EXISTS account_number text;
+  ALTER TABLE duitku.bills ADD COLUMN IF NOT EXISTS reminder_days smallint NOT NULL DEFAULT 1;
+  ALTER TABLE duitku.notes ADD COLUMN IF NOT EXISTS pinned boolean NOT NULL DEFAULT false;
+  ALTER TABLE duitku.notes ADD COLUMN IF NOT EXISTS tags text[] NOT NULL DEFAULT '{}';
+  ALTER TABLE duitku.users ADD COLUMN IF NOT EXISTS notification_prefs jsonb NOT NULL
+    DEFAULT '{"budgetAlerts":true,"billReminders":true,"weeklySummary":false}'::jsonb;
+
+  CREATE TABLE IF NOT EXISTS duitku.password_reset_tokens (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES duitku.users(id) ON DELETE CASCADE,
+    token_hash text NOT NULL UNIQUE,
+    expires_at timestamptz NOT NULL,
+    used_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS idx_duitku_password_reset_tokens_user
+    ON duitku.password_reset_tokens (user_id);
+
   CREATE OR REPLACE VIEW duitku.wallet_balances AS
   SELECT
     w.id AS wallet_id,

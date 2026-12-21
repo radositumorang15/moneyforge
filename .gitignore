@@ -10,3 +10,4 @@ out/
 .tmp/
 .netlify/
 deploy-*.zip
+*.tsbuildinfo

@@ -129,3 +129,33 @@ export function toMonthPeriod(date = new Date()): string {
   const m = String(date.getMonth() + 1).padStart(2, "0");
   return `${y}-${m}-01`;
 }
+
+/** "Senin, 21 Desember 2026" — nama hari & bulan Indonesia. */
+const DAYS_LONG_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+
+export function formatDateLongID(input: string | Date): string {
+  const d = typeof input === "string" ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) return "-";
+  return `${DAYS_LONG_ID[d.getDay()]}, ${d.getDate()} ${MONTHS_LONG_ID[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** Label Indonesia dari periode "YYYY-MM-01" / "YYYY-MM", mis. "Desember 2026". */
+export function formatMonthYearFromPeriodID(period: string): string {
+  const [y, m] = period.split("-").map(Number);
+  if (!y || !m || m < 1 || m > 12) return period;
+  return formatMonthYearID(y, m - 1);
+}
+
+/** Geser periode "YYYY-MM-01" sebanyak delta bulan, tetap format "YYYY-MM-01". */
+export function shiftMonthPeriod(period: string, delta: number): string {
+  const [y, m] = period.split("-").map(Number);
+  const d = new Date(y, (m || 1) - 1 + delta, 1);
+  return toMonthPeriod(d);
+}
+
+/** "21 Des 2026, 14.30" untuk label di samping input datetime-local. */
+export function formatDateTimeID(input: string | Date): string {
+  const d = typeof input === "string" ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) return "-";
+  return `${formatDateID(d)}, ${formatTimeID(d).replace(":", ".")}`;
+}

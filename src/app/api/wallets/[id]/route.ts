@@ -3,15 +3,34 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { wallets, transactions, categories } from "@/db/schema";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isMissingSchemaError, MIGRATION_REQUIRED_MESSAGE } from "@/lib/auth";
 import { getWalletsWithBalances } from "@/server/services/finance";
 
 const patchSchema = z.object({
-  name: z.string().trim().min(1).max(60).optional(),
+  name: z.string().trim().min(1, "Nama dompet wajib diisi").max(60).optional(),
+  type: z.enum(["cash", "bank", "ewallet", "credit_card", "other"]).optional(),
   includeInTotal: z.boolean().optional(),
+  cardLast4: z
+    .string()
+    .trim()
+    .regex(/^\d{4}$/, "4 digit terakhir kartu harus tepat 4 angka")
+    .nullable()
+    .optional(),
+  accountNumber: z
+    .string()
+    .trim()
+    .max(34, "Nomor rekening maksimal 34 karakter")
+    .regex(
+      /^[0-9A-Za-z .-]*$/,
+      "Nomor rekening hanya boleh berisi huruf, angka, spasi, titik, dan tanda hubung"
+    )
+    .nullable()
+    .optional(),
   creditLimit: z.number().nullable().optional(),
+  statementDay: z.number().int().min(1).max(31).nullable().optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
-  reconcileBalance: z.number().optional(),
+  color: z.string().max(20).nullable().optional(),
+  reconcileBalance: z.number().finite().optional(),
 });
 
 export async function PATCH(
@@ -21,20 +40,61 @@ export async function PATCH(
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
-
-  const body = await req.json();
-  const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Data tidak valid" }, { status: 400 });
+  if (!z.string().uuid().safeParse(id).success) {
+    return NextResponse.json({ error: "Dompet tidak ditemukan" }, { status: 404 });
   }
 
-  // Handle balance reconciliation (FR-W5)
-  if (parsed.data.reconcileBalance !== undefined) {
-    const all = await getWalletsWithBalances(user.id);
-    const target = all.find((w) => w.id === id);
-    if (!target) return NextResponse.json({ error: "Dompet tidak ditemukan" }, { status: 404 });
+  const body = await req.json().catch(() => null);
+  const parsed = patchSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Data tidak valid" },
+      { status: 400 }
+    );
+  }
+  const d = parsed.data;
 
-    const diff = parsed.data.reconcileBalance - target.balance;
+  // Pastikan dompet milik user (isolasi per user) sebelum mengubah apa pun.
+  const all = await getWalletsWithBalances(user.id, true);
+  const target = all.find((w) => w.id === id);
+  if (!target) return NextResponse.json({ error: "Dompet tidak ditemukan" }, { status: 404 });
+
+  const updateFields: Partial<typeof wallets.$inferInsert> = {};
+  if (d.name !== undefined) updateFields.name = d.name;
+  if (d.type !== undefined) updateFields.type = d.type;
+  if (d.includeInTotal !== undefined) updateFields.includeInTotal = d.includeInTotal;
+  if (d.cardLast4 !== undefined) updateFields.cardLast4 = d.cardLast4;
+  if (d.accountNumber !== undefined) {
+    updateFields.accountNumber = d.accountNumber?.trim() ? d.accountNumber.trim() : null;
+  }
+  if (d.creditLimit !== undefined) {
+    updateFields.creditLimit = d.creditLimit != null ? d.creditLimit.toFixed(2) : null;
+  }
+  if (d.statementDay !== undefined) updateFields.statementDay = d.statementDay;
+  if (d.dueDay !== undefined) updateFields.dueDay = d.dueDay;
+  if (d.color !== undefined) updateFields.color = d.color;
+
+  try {
+    if (Object.keys(updateFields).length > 0) {
+      const updated = await db
+        .update(wallets)
+        .set(updateFields)
+        .where(and(eq(wallets.id, id), eq(wallets.userId, user.id)))
+        .returning({ id: wallets.id });
+      if (updated.length === 0) {
+        return NextResponse.json({ error: "Dompet tidak ditemukan" }, { status: 404 });
+      }
+    }
+  } catch (err) {
+    if (isMissingSchemaError(err)) {
+      return NextResponse.json({ error: MIGRATION_REQUIRED_MESSAGE }, { status: 503 });
+    }
+    throw err;
+  }
+
+  // Rekonsiliasi saldo (FR-W5): catat selisih sebagai transaksi penyesuaian.
+  if (d.reconcileBalance !== undefined) {
+    const diff = d.reconcileBalance - target.balance;
     if (Math.abs(diff) >= 0.01) {
       const txnType = diff > 0 ? "income" : "expense";
       const [fallbackCat] = await db
@@ -51,27 +111,14 @@ export async function PATCH(
         amount: Math.abs(diff).toFixed(2),
         occurredAt: new Date(),
         merchant: "Penyesuaian Saldo",
-        note: `Rekonsiliasi saldo dompet ${target.name}`,
+        note: `Rekonsiliasi saldo dompet ${d.name ?? target.name}`,
       });
     }
-    return NextResponse.json({ ok: true });
   }
 
-  const updateFields: Record<string, unknown> = {};
-  if (parsed.data.name !== undefined) updateFields.name = parsed.data.name;
-  if (parsed.data.includeInTotal !== undefined)
-    updateFields.includeInTotal = parsed.data.includeInTotal;
-  if (parsed.data.creditLimit !== undefined)
-    updateFields.creditLimit =
-      parsed.data.creditLimit != null ? parsed.data.creditLimit.toFixed(2) : null;
-  if (parsed.data.dueDay !== undefined) updateFields.dueDay = parsed.data.dueDay;
-
-  await db
-    .update(wallets)
-    .set(updateFields)
-    .where(and(eq(wallets.id, id), eq(wallets.userId, user.id)));
-
-  return NextResponse.json({ ok: true });
+  const refreshed = await getWalletsWithBalances(user.id, true);
+  const wallet = refreshed.find((w) => w.id === id) ?? null;
+  return NextResponse.json({ ok: true, wallet });
 }
 
 export async function DELETE(
@@ -81,11 +128,18 @@ export async function DELETE(
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return NextResponse.json({ error: "Dompet tidak ditemukan" }, { status: 404 });
+  }
 
-  await db
+  const updated = await db
     .update(wallets)
     .set({ archivedAt: new Date() })
-    .where(and(eq(wallets.id, id), eq(wallets.userId, user.id)));
+    .where(and(eq(wallets.id, id), eq(wallets.userId, user.id)))
+    .returning({ id: wallets.id });
+  if (updated.length === 0) {
+    return NextResponse.json({ error: "Dompet tidak ditemukan" }, { status: 404 });
+  }
 
   return NextResponse.json({ ok: true });
 }

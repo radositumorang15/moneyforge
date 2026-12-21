@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { X, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Check } from "lucide-react";
 import { useApp } from "./providers";
 import { CategoryIcon } from "./category-icon";
+import { formatDateTimeID } from "@/lib/format";
 
 type WalletOption = {
   id: string;
@@ -64,6 +65,8 @@ export function QuickAddModal() {
         if (wList.length > 1) {
           const second = wList.find((w) => w.id !== validWallet?.id) ?? wList[1];
           setToWalletId(second.id);
+        } else {
+          setToWalletId("");
         }
 
         const filteredCats = cList.filter(
@@ -103,6 +106,10 @@ export function QuickAddModal() {
       setError("Pilih dompet terlebih dahulu");
       return;
     }
+    if (type === "transfer" && (wallets.length < 2 || !toWalletId || toWalletId === walletId)) {
+      setError("Transfer membutuhkan dompet kedua yang berbeda. Tambahkan dompet lain terlebih dahulu.");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -116,7 +123,7 @@ export function QuickAddModal() {
           toWalletId: type === "transfer" ? toWalletId : null,
           categoryId: type === "transfer" ? null : categoryId,
           occurredAt: new Date(occurredAt).toISOString(),
-          merchant: merchant.trim() || null,
+          merchant: type === "transfer" ? null : merchant.trim() || null,
           note: note.trim() || null,
         }),
       });
@@ -251,6 +258,7 @@ export function QuickAddModal() {
                 </label>
                 <select
                   value={toWalletId}
+                  disabled={wallets.length < 2}
                   onChange={(e) => setToWalletId(e.target.value)}
                   className="h-12 w-full rounded-tile border border-line bg-surface px-3.5 text-base focus:border-accent focus:outline-none"
                 >
@@ -265,6 +273,14 @@ export function QuickAddModal() {
               </div>
             )}
           </div>
+
+          {type === "transfer" && wallets.length < 2 && (
+            <p className="rounded-tile bg-warning/15 p-3.5 text-sm text-text" role="alert">
+              Transfer antar dompet membutuhkan minimal dua dompet. Kamu baru punya{" "}
+              {wallets.length} dompet — tambahkan dompet kedua di menu Dompet terlebih
+              dahulu.
+            </p>
+          )}
 
           {/* Categories */}
           {type !== "transfer" && (
@@ -297,11 +313,12 @@ export function QuickAddModal() {
             </div>
           )}
 
-          {/* Merchant + Date */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Judul + Tanggal (judul disembunyikan pada transfer) */}
+          <div className={`grid grid-cols-1 gap-3 ${type === "transfer" ? "" : "sm:grid-cols-2"}`}>
+            {type !== "transfer" && (
             <div>
               <label className="mb-1 block text-label font-medium text-text-2">
-                Merchant / Judul
+                Judul / Toko
               </label>
               <input
                 type="text"
@@ -311,9 +328,10 @@ export function QuickAddModal() {
                 className="h-12 w-full rounded-tile border border-line bg-surface px-4 text-base focus:border-accent focus:outline-none"
               />
             </div>
+            )}
             <div>
               <label className="mb-1 block text-label font-medium text-text-2">
-                Tanggal & Waktu
+                Tanggal & Waktu{occurredAt ? ` — ${formatDateTimeID(occurredAt)}` : ""}
               </label>
               <input
                 type="datetime-local"
@@ -342,7 +360,7 @@ export function QuickAddModal() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || (type === "transfer" && wallets.length < 2)}
             className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-on-ink transition active:scale-[0.98] disabled:opacity-60 dark:bg-white dark:text-ink"
           >
             <Check className="size-4" />

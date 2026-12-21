@@ -23,7 +23,14 @@ export async function POST(req: Request) {
 
     const { email, password } = parsed.data;
     const rows = await db
-      .select()
+      .select({
+        id: users.id,
+        email: users.email,
+        name: users.name,
+        passwordHash: users.passwordHash,
+        currency: users.currency,
+        onboardingCompleted: users.onboardingCompleted,
+      })
       .from(users)
       .where(eq(users.email, email))
       .limit(1);
