@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Check, Delete } from "lucide-react";
+import { X, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Check, Delete, Paperclip, Trash2 } from "lucide-react";
 import { useApp } from "./providers";
 import { CategoryIcon } from "./category-icon";
 import { formatDateTimeID } from "@/lib/format";
@@ -29,6 +29,9 @@ type CategoryOption = {
 };
 
 const QUICK_AMOUNTS = [15000, 25000, 50000, 100000, 250000];
+const MAX_ATTACHMENTS = 3;
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const ALLOWED_ATTACHMENT_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 
 export function QuickAddModal() {
   const { quickAddOpen, quickAddDefaultType, closeQuickAdd, triggerRefresh, user, refreshPendingOffline } = useApp();
@@ -52,6 +55,10 @@ export function QuickAddModal() {
   const [currency, setCurrency] = useState("");
   const [fxRateStr, setFxRateStr] = useState("");
   const [keypadOpen, setKeypadOpen] = useState(false);
+  const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
+  // Transaksi yang sudah tersimpan tetapi lampirannya belum semua terunggah:
+  // kirim ulang hanya mengunggah lampiran, tidak menggandakan transaksi.
+  const [savedTransactionId, setSavedTransactionId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!quickAddOpen) return;
@@ -63,6 +70,8 @@ export function QuickAddModal() {
     setSplitMode(false);
     setSplits([]);
     setError("");
+    setAttachmentFiles([]);
+    setSavedTransactionId(null);
     setCurrency(user?.currency?.trim().toUpperCase() || "IDR");
     setFxRateStr("");
     setOccurredAt(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16));
@@ -125,9 +134,78 @@ export function QuickAddModal() {
 
   const filteredCategories = categories.filter((c) => c.type === type);
 
+  function handleAttachmentSelect(list: FileList | null) {
+    if (!list || list.length === 0) return;
+    setError("");
+    const incoming = Array.from(list);
+    for (const file of incoming) {
+      if (!ALLOWED_ATTACHMENT_TYPES.includes(file.type)) {
+        setError("Lampiran harus JPG, PNG, atau PDF");
+        return;
+      }
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        setError("Ukuran lampiran maksimal 5MB per berkas");
+        return;
+      }
+    }
+    if (attachmentFiles.length + incoming.length > MAX_ATTACHMENTS) {
+      setError(`Maksimal ${MAX_ATTACHMENTS} lampiran per transaksi`);
+      return;
+    }
+    setAttachmentFiles((prev) => [...prev, ...incoming]);
+  }
+
+  /** Unggah lampiran terpilih ke transaksi yang baru tersimpan. */
+  async function uploadAttachments(transactionId: string): Promise<boolean> {
+    const remaining = [...attachmentFiles];
+    for (const file of attachmentFiles) {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("read"));
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch("/api/attachments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transactionId,
+          fileName: file.name,
+          mimeType: file.type,
+          dataBase64: dataUrl,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setAttachmentFiles(remaining);
+        setError(
+          `Transaksi sudah tersimpan, tetapi lampiran "${file.name}" gagal diunggah: ${data?.error || `server ${res.status}`}. Tekan tombol di bawah untuk mencoba unggah lagi, atau hapus lampiran lalu tutup.`
+        );
+        return false;
+      }
+      remaining.shift();
+    }
+    setAttachmentFiles([]);
+    return true;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (savedTransactionId) {
+      setSubmitting(true);
+      try {
+        if (await uploadAttachments(savedTransactionId)) {
+          triggerRefresh();
+          closeQuickAdd();
+        }
+      } catch {
+        setError("Transaksi sudah tersimpan, tetapi unggah lampiran gagal karena jaringan. Coba lagi.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     const num = Number(amountStr.replace(/[^\d.]/g, ""));
     if (!num || num <= 0) {
       setError("Masukkan nominal lebih dari 0");
@@ -196,6 +274,10 @@ export function QuickAddModal() {
     };
     setSubmitting(true);
     try {
+      if (!navigator.onLine && attachmentFiles.length > 0) {
+        setError("Lampiran struk butuh koneksi internet. Sambungkan internet, atau hapus lampiran untuk menyimpan transaksi secara offline.");
+        return;
+      }
       if (!navigator.onLine) {
         await enqueueTransaction(payload);
         await refreshPendingOffline();
@@ -214,9 +296,26 @@ export function QuickAddModal() {
         return;
       }
       rememberDefaults();
+      const transactionId = data?.transaction?.id ? String(data.transaction.id) : null;
+      if (attachmentFiles.length > 0) {
+        if (!transactionId) {
+          setError("Transaksi tersimpan, tetapi lampiran belum terunggah. Buka transaksi tersebut untuk menambahkan struk.");
+          triggerRefresh();
+          return;
+        }
+        setSavedTransactionId(transactionId);
+        if (!(await uploadAttachments(transactionId))) {
+          triggerRefresh();
+          return;
+        }
+      }
       triggerRefresh();
       closeQuickAdd();
     } catch {
+      if (attachmentFiles.length > 0 && !savedTransactionId) {
+        setError("Terjadi kesalahan jaringan. Transaksi dengan lampiran tidak dimasukkan antrean offline; coba simpan lagi saat koneksi stabil.");
+        return;
+      }
       // Gagal jaringan: simpan ke antrean offline IndexedDB; terkirim
       // otomatis saat online (banner status menunggu sinkron tampil).
       try {
@@ -593,7 +692,60 @@ export function QuickAddModal() {
             <TagInput tags={tags} onChange={setTags} />
           </div>
 
-          {error && <p className="text-caption font-medium text-negative">{error}</p>}
+          <div>
+            <label className="mb-1 block text-label font-medium text-text-2">
+              Lampiran struk (opsional, maks {MAX_ATTACHMENTS})
+            </label>
+            {attachmentFiles.length > 0 && (
+              <ul className="mb-2 space-y-1.5">
+                {attachmentFiles.map((file, idx) => (
+                  <li
+                    key={`${file.name}-${idx}`}
+                    className="flex items-center gap-2 rounded-tile bg-surface-2 px-3 py-2 text-sm"
+                  >
+                    <Paperclip className="size-4 shrink-0 text-text-2" />
+                    <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                    <span className="shrink-0 text-caption text-text-2">
+                      {file.size >= 1024 * 1024
+                        ? `${(file.size / 1024 / 1024).toFixed(1).replace(".", ",")} MB`
+                        : `${Math.max(1, Math.round(file.size / 1024))} KB`}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Hapus lampiran ${file.name}`}
+                      onClick={() =>
+                        setAttachmentFiles((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="grid size-8 shrink-0 place-items-center rounded-full text-negative hover:bg-negative/10"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {attachmentFiles.length < MAX_ATTACHMENTS && (
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-tile border border-dashed border-line px-4 py-3 text-sm font-medium text-text-2 hover:text-text">
+                <Paperclip className="size-4" />
+                Tambah struk (JPG/PNG/PDF, maks 5MB)
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,application/pdf"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    handleAttachmentSelect(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+            <p className="mt-1 text-caption text-text-2">
+              Lampiran terunggah otomatis setelah transaksi tersimpan.
+            </p>
+          </div>
+
+          {error && <p className="text-caption font-medium text-negative" role="alert">{error}</p>}
 
           <button
             type="submit"
@@ -601,7 +753,7 @@ export function QuickAddModal() {
             className="flex h-13 w-full items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-on-ink transition active:scale-[0.98] disabled:opacity-60 dark:bg-white dark:text-ink"
           >
             <Check className="size-4" />
-            {submitting ? "Menyimpan..." : "Simpan Transaksi"}
+            {submitting ? "Menyimpan..." : savedTransactionId ? "Unggah Lampiran Lagi" : "Simpan Transaksi"}
           </button>
         </form>
       </div>

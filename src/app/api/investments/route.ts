@@ -61,13 +61,20 @@ async function upsertPriceHistory(
       });
   } catch (err) {
     if (!isMissingSchemaError(err)) throw err;
-    await sqlClient.query(
-      `INSERT INTO duitku.price_history (asset_id, price_date, close_price, source)
-       VALUES ($1::uuid, $2::date, $3::numeric, $4)
-       ON CONFLICT (asset_id, price_date)
-       DO UPDATE SET close_price = EXCLUDED.close_price, source = EXCLUDED.source`,
-      [assetId, dateISO, price.toFixed(10), source]
-    );
+    try {
+      await sqlClient.query(
+        `INSERT INTO duitku.price_history (asset_id, price_date, close_price, source)
+         VALUES ($1::uuid, $2::date, $3::numeric, $4)
+         ON CONFLICT (asset_id, price_date)
+         DO UPDATE SET close_price = EXCLUDED.close_price, source = EXCLUDED.source`,
+        [assetId, dateISO, price.toFixed(10), source]
+      );
+    } catch (fallbackErr) {
+      // Tabel riwayat harga belum ada sama sekali (pra-migrasi): riwayat
+      // bersifat pelengkap, jangan gagalkan penyimpanan harga dengan
+      // error SQL mentah.
+      if (!isMissingSchemaError(fallbackErr)) throw fallbackErr;
+    }
   }
 }
 

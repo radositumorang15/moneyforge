@@ -606,13 +606,36 @@ export function DashboardClient({
           )}
         </section>
 
-        {/* Budget Progress Summary */}
-        {data.budgets.length > 0 && (
+        {/* Sisa Anggaran: selalu tampil; empty state + CTA bila belum ada */}
+        {data.budgets.length === 0 ? (
+          <section className="rounded-card bg-surface p-5 shadow-card dark:border dark:border-line">
+            <header className="mb-2 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-lg font-semibold">
+                <Target className="size-4.5 text-accent" />
+                Sisa Anggaran Bulan Ini
+              </h2>
+              <Link href="/budgets" className="text-sm font-medium text-text-2">
+                Kelola
+              </Link>
+            </header>
+            <p className="text-sm text-text-2">
+              Belum ada anggaran bulan ini, jadi sisa anggaran belum bisa
+              dihitung. Buat anggaran untuk melihat sisa dan peringatan
+              80%/100% di sini.
+            </p>
+            <Link
+              href="/budgets"
+              className="mt-3 inline-flex h-10 items-center rounded-full bg-ink px-4 text-sm font-semibold text-on-ink dark:bg-white dark:text-ink"
+            >
+              Buat Anggaran
+            </Link>
+          </section>
+        ) : (
           <section className="rounded-card bg-surface p-5 shadow-card dark:border dark:border-line">
             <header className="mb-3 flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
                 <Target className="size-4.5 text-accent" />
-                Anggaran Bulan Ini
+                Sisa Anggaran Bulan Ini
               </h2>
               <Link href="/budgets" className="text-sm font-medium text-text-2">
                 Kelola

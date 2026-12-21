@@ -1,5 +1,10 @@
 import { sqlClient } from "@/db";
-import { isMissingSchemaError, normalizeNotificationPrefs, type NotificationPrefs } from "@/lib/auth";
+import {
+  isMissingSchemaError,
+  MIGRATION_REQUIRED_MESSAGE,
+  normalizeNotificationPrefs,
+  type NotificationPrefs,
+} from "@/lib/auth";
 import { formatMoneyText } from "@/lib/format";
 import {
   normalizePeriodSettings,
@@ -675,12 +680,16 @@ export async function refreshAutoPrices(
     );
     summary.fxUpdated++;
   } catch (err) {
-    summary.priceErrors.push(
-      `kurs USD/IDR: ${err instanceof Error ? err.message : "gagal"}`
-    );
+    // Pra-migrasi (mis. tabel fx_rates belum ada): jangan bocorkan pesan
+    // SQL mentah ke UI; naikkan sebagai kebutuhan migrasi agar API
+    // membalas banner Indonesia yang jelas.
+    if (isMissingSchemaError(err)) throw new MigrationRequiredError();
+    summary.priceErrors.push("kurs USD/IDR gagal diperbarui dari penyedia publik");
   }
 
-  const rows = (await sqlClient.query(
+  let rows: Record<string, unknown>[];
+  try {
+    rows = (await sqlClient.query(
     `SELECT a.id, a.user_id AS "userId", a.type, a.symbol, a.currency,
             a.price_source AS "priceSource", u.currency AS "baseCurrency",
             u.timezone
@@ -688,7 +697,11 @@ export async function refreshAutoPrices(
      JOIN duitku.users u ON u.id = a.user_id
      WHERE ($1::uuid IS NULL OR a.user_id = $1::uuid)`,
     [onlyUserId ?? null]
-  )) as unknown as Record<string, unknown>[];
+    )) as unknown as Record<string, unknown>[];
+  } catch (err) {
+    if (isMissingSchemaError(err)) throw new MigrationRequiredError();
+    throw err;
+  }
   const assets: AutoAsset[] = rows
     .map((r) => ({
       id: String(r.id),
@@ -719,7 +732,10 @@ export async function refreshAutoPrices(
          DO UPDATE SET rate = EXCLUDED.rate, source = EXCLUDED.source`,
         [base, quote, rateDate, rate.toFixed(6), priceProvider.name]
       )
-      .catch(() => {});
+      .catch((err) => {
+        if (isMissingSchemaError(err)) throw new MigrationRequiredError();
+        // Kegagalan simpan kurs non-skema tidak menggagalkan harga aset.
+      });
     return rate;
   };
 
@@ -745,8 +761,9 @@ export async function refreshAutoPrices(
         currency
       );
     } catch (err) {
+      if (isMissingSchemaError(err)) throw new MigrationRequiredError();
       summary.priceErrors.push(
-        `kripto ${currency}: ${err instanceof Error ? err.message : "gagal"}`
+        `kripto ${currency}: gagal mengambil harga dari penyedia publik`
       );
       continue;
     }
@@ -786,9 +803,10 @@ export async function refreshAutoPrices(
         );
         summary.pricesUpdated++;
       } catch (err) {
-        summary.priceErrors.push(
-          `${asset.symbol}: ${err instanceof Error ? err.message : "gagal menyimpan harga"}`
-        );
+        if (err instanceof MigrationRequiredError || isMissingSchemaError(err)) {
+          throw new MigrationRequiredError();
+        }
+        summary.priceErrors.push(`${asset.symbol}: gagal menyimpan harga`);
       }
     }
   }
@@ -874,7 +892,9 @@ export async function runCronJobs(now = new Date()): Promise<CronSummary> {
     // Harga dulu agar peringatan harga usang memakai data terbaru.
     await refreshAutoPrices(now, summary).catch((err) => {
       summary.priceErrors.push(
-        err instanceof Error ? err.message : "job harga gagal"
+        err instanceof MigrationRequiredError || isMissingSchemaError(err)
+          ? MIGRATION_REQUIRED_MESSAGE
+          : "Harga otomatis gagal diperbarui"
       );
     });
 
@@ -893,9 +913,8 @@ export async function runCronJobs(now = new Date()): Promise<CronSummary> {
           await step();
         } catch (err) {
           if (isMissingSchemaError(err)) throw new MigrationRequiredError();
-          summary.errors.push(
-            `${name}: ${err instanceof Error ? err.message : "gagal"}`
-          );
+          console.error(`cron step ${name} gagal:`, err);
+          summary.errors.push(`${name}: gagal dijalankan`);
         }
       }
     }
