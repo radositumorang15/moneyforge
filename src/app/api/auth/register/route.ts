@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
+import { db, sqlClient } from "@/db";
 import { users } from "@/db/schema";
-import { createSession, hashPassword, seedDefaultCategories } from "@/lib/auth";
+import {
+  createSession,
+  hashPassword,
+  seedDefaultCategories,
+  isMissingSchemaError,
+} from "@/lib/auth";
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Nama minimal 2 karakter").max(80),
@@ -37,19 +42,42 @@ export async function POST(req: Request) {
     }
 
     const passwordHash = hashPassword(password);
-    const [created] = await db
-      .insert(users)
-      .values({
-        name,
-        email,
-        passwordHash,
-      })
-      .returning({
-        id: users.id,
-        email: users.email,
-        name: users.name,
-        onboardingCompleted: users.onboardingCompleted,
-      });
+    let created: {
+      id: string;
+      email: string;
+      name: string;
+      onboardingCompleted: boolean;
+    };
+    try {
+      [created] = await db
+        .insert(users)
+        .values({
+          name,
+          email,
+          passwordHash,
+        })
+        .returning({
+          id: users.id,
+          email: users.email,
+          name: users.name,
+          onboardingCompleted: users.onboardingCompleted,
+        });
+    } catch (err) {
+      if (!isMissingSchemaError(err)) throw err;
+      // Pra-migrasi notification_prefs: insert tanpa menyebut kolom baru.
+      const rows = await sqlClient`
+        INSERT INTO duitku.users (name, email, password_hash)
+        VALUES (${name}, ${email}, ${passwordHash})
+        RETURNING id, email, name, onboarding_completed
+      `;
+      const r = rows[0];
+      created = {
+        id: String(r.id),
+        email: String(r.email),
+        name: String(r.name),
+        onboardingCompleted: Boolean(r.onboarding_completed),
+      };
+    }
 
     await seedDefaultCategories(created.id);
     await createSession(created.id);

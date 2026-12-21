@@ -13,23 +13,45 @@ type Bill = {
   dueDate: string;
   frequency: string;
   paidAt: string | null;
+  walletId?: string | null;
+  categoryId?: string | null;
+  walletName?: string | null;
+  categoryName?: string | null;
+  reminderDays?: number | null;
+};
+
+const FREQUENCY_LABELS: Record<string, string> = {
+  once: "Sekali",
+  weekly: "Mingguan",
+  monthly: "Bulanan",
+  yearly: "Tahunan",
 };
 
 export default function BillsPage() {
   const { triggerRefresh } = useApp();
   const [bills, setBills] = useState<Bill[]>([]);
   const [wallets, setWallets] = useState<{ id: string; name: string }[]>([]);
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [frequency, setFrequency] = useState<"once" | "weekly" | "monthly" | "yearly">("monthly");
+  const [walletId, setWalletId] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [reminderDays, setReminderDays] = useState("3");
 
   const load = useCallback(async () => {
-    const [bRes, wRes] = await Promise.all([
+    const [bRes, wRes, cRes] = await Promise.all([
       fetch("/api/planning?kind=bills"),
       fetch("/api/wallets"),
+      fetch("/api/categories"),
     ]);
     if (bRes.ok) setBills((await bRes.json()).bills ?? []);
     if (wRes.ok) setWallets((await wRes.json()).wallets ?? []);
+    if (cRes.ok) {
+      const cats = (await cRes.json()).categories ?? [];
+      setCategories(cats.filter((c: { type: string }) => c.type === "expense"));
+    }
   }, []);
 
   useEffect(() => {
@@ -47,6 +69,10 @@ export default function BillsPage() {
         name: name.trim(),
         amount: Number(amount),
         dueDate,
+        frequency,
+        walletId: walletId || null,
+        categoryId: categoryId || null,
+        reminderDays: reminderDays === "" ? null : Number(reminderDays),
       }),
     });
     setName("");
@@ -55,7 +81,7 @@ export default function BillsPage() {
   }
 
   async function payBill(bill: Bill) {
-    const walletId = wallets[0]?.id;
+    const walletId = bill.walletId || wallets[0]?.id;
     if (!walletId) return alert("Buat dompet terlebih dahulu");
     await fetch("/api/planning", {
       method: "POST",
@@ -100,7 +126,13 @@ export default function BillsPage() {
                   <div>
                     <p className="font-semibold">{b.name}</p>
                     <p className="text-caption text-text-2">
-                      Jatuh tempo: {formatDateID(b.dueDate)}
+                      Jatuh tempo: {formatDateID(b.dueDate)} ·{" "}
+                      {FREQUENCY_LABELS[b.frequency] ?? b.frequency}
+                      {b.walletName ? ` · ${b.walletName}` : ""}
+                      {b.categoryName ? ` · ${b.categoryName}` : ""}
+                      {b.reminderDays != null
+                        ? ` · Pengingat ${b.reminderDays} hari sebelumnya`
+                        : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -120,6 +152,7 @@ export default function BillsPage() {
                     )}
                     <button
                       type="button"
+                      aria-label={`Hapus tagihan ${b.name}`}
                       onClick={() => deleteBill(b.id)}
                       className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
                     >
@@ -150,12 +183,75 @@ export default function BillsPage() {
               onChange={(e) => setAmount(e.target.value)}
               className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular"
             />
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base"
-            />
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">
+                Tanggal jatuh tempo{dueDate ? ` — ${formatDateID(dueDate)}` : ""}
+              </span>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Interval pengulangan</span>
+              <select
+                value={frequency}
+                onChange={(e) => setFrequency(e.target.value as typeof frequency)}
+                className="h-12 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-base"
+              >
+                {Object.entries(FREQUENCY_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Dompet pembayaran</span>
+              <select
+                value={walletId}
+                onChange={(e) => setWalletId(e.target.value)}
+                className="h-12 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-base"
+              >
+                <option value="">Dompet pertama (bawaan)</option>
+                {wallets.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">Kategori pengeluaran</span>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="h-12 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-base"
+              >
+                <option value="">Tanpa kategori khusus</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-label text-text-2">
+                Pengingat (hari sebelum jatuh tempo)
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                placeholder="mis. 3"
+                value={reminderDays}
+                onChange={(e) => setReminderDays(e.target.value)}
+                className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular"
+              />
+            </label>
             <button
               type="submit"
               className="flex h-12 w-full items-center justify-center gap-1.5 rounded-full bg-ink text-sm font-semibold text-on-ink dark:bg-white dark:text-ink"

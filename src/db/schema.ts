@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   pgSchema,
+  jsonb,
   uuid,
   text,
   char,
@@ -63,6 +65,10 @@ export const users = duitkuSchema.table("users", {
   theme: text("theme").notNull().default("system"),
   privacyMode: boolean("privacy_mode").notNull().default(false),
   onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
+  notificationPrefs: jsonb("notification_prefs")
+    .$type<{ budgetAlerts: boolean; billReminders: boolean; weeklySummary: boolean }>()
+    .notNull()
+    .default(sql`'{"budgetAlerts":true,"billReminders":true,"weeklySummary":false}'::jsonb`),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -74,6 +80,17 @@ export const sessions = duitkuSchema.table("sessions", {
     .references(() => users.id, { onDelete: "cascade" }),
   tokenHash: text("token_hash").notNull().unique(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const passwordResetTokens = duitkuSchema.table("password_reset_tokens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -92,6 +109,7 @@ export const wallets = duitkuSchema.table("wallets", {
   statementDay: smallint("statement_day"),
   dueDay: smallint("due_day"),
   cardLast4: text("card_last4"),
+  accountNumber: text("account_number"),
   color: text("color"),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -149,6 +167,8 @@ export const notes = duitkuSchema.table("notes", {
   title: text("title").notNull(),
   body: text("body").notNull(),
   noteDate: date("note_date").notNull().defaultNow(),
+  pinned: boolean("pinned").notNull().default(sql`false`),
+  tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
   transactionId: uuid("transaction_id").references(() => transactions.id, {
     onDelete: "set null",
   }),
@@ -217,6 +237,7 @@ export const bills = duitkuSchema.table("bills", {
   amount: numeric("amount", { precision: 20, scale: 2 }).notNull(),
   dueDate: date("due_date").notNull(),
   frequency: text("frequency").notNull().default("monthly"),
+  reminderDays: smallint("reminder_days").notNull().default(sql`1`),
   categoryId: uuid("category_id").references(() => categories.id, {
     onDelete: "set null",
   }),

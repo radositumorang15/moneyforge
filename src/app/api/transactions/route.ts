@@ -35,7 +35,7 @@ export async function GET(req: Request) {
       .orderBy(desc(transactions.occurredAt))
       .limit(200),
     db.select().from(categories).where(eq(categories.userId, user.id)),
-    db.select().from(wallets).where(eq(wallets.userId, user.id)),
+    db.select({ id: wallets.id, name: wallets.name }).from(wallets).where(eq(wallets.userId, user.id)),
   ]);
 
   const catMap = new Map(userCats.map((c) => [c.id, c]));

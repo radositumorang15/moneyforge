@@ -9,6 +9,7 @@ import {
   priceHistory,
   transactions,
   categories,
+  wallets,
 } from "@/db/schema";
 import { getSessionUser } from "@/lib/auth";
 import { getInvestmentPositions } from "@/server/services/finance";
@@ -46,7 +47,17 @@ const postSchema = z.discriminatedUnion("action", [
     tax: z.number().nonnegative().default(0),
     fxRate: z.number().positive().default(1),
     sourceWalletId: z.string().uuid().nullable().optional(),
-    executedAt: z.string().optional(),
+    executedAt: z
+      .string()
+      .refine((v) => {
+        const dt = new Date(v);
+        return (
+          !Number.isNaN(dt.getTime()) &&
+          dt.getFullYear() >= 1970 &&
+          dt.getTime() <= Date.now() + 24 * 60 * 60 * 1000
+        );
+      }, "Tanggal transaksi tidak valid atau berada di masa depan")
+      .optional(),
     note: z.string().max(500).optional(),
   }),
   z.object({
@@ -107,6 +118,14 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "update_price") {
+    const [ownedAsset] = await db
+      .select({ id: assets.id })
+      .from(assets)
+      .where(and(eq(assets.id, d.assetId), eq(assets.userId, user.id)))
+      .limit(1);
+    if (!ownedAsset) {
+      return NextResponse.json({ error: "Aset tidak ditemukan" }, { status: 404 });
+    }
     const now = new Date();
     const today = now.toISOString().slice(0, 10);
     await db
@@ -129,6 +148,35 @@ export async function POST(req: Request) {
 
   if (d.action === "record_transaction") {
     const executedAt = d.executedAt ? new Date(d.executedAt) : new Date();
+    if (Number.isNaN(executedAt.getTime())) {
+      return NextResponse.json({ error: "Tanggal transaksi tidak valid" }, { status: 400 });
+    }
+    const [ownedPortfolio] = await db
+      .select({ id: portfolios.id })
+      .from(portfolios)
+      .where(and(eq(portfolios.id, d.portfolioId), eq(portfolios.userId, user.id)))
+      .limit(1);
+    if (!ownedPortfolio) {
+      return NextResponse.json({ error: "Portofolio tidak ditemukan" }, { status: 404 });
+    }
+    const [ownedAsset] = await db
+      .select({ id: assets.id, symbol: assets.symbol })
+      .from(assets)
+      .where(and(eq(assets.id, d.assetId), eq(assets.userId, user.id)))
+      .limit(1);
+    if (!ownedAsset) {
+      return NextResponse.json({ error: "Aset tidak ditemukan" }, { status: 404 });
+    }
+    if (d.sourceWalletId) {
+      const [ownedWallet] = await db
+        .select({ id: wallets.id })
+        .from(wallets)
+        .where(and(eq(wallets.id, d.sourceWalletId), eq(wallets.userId, user.id)))
+        .limit(1);
+      if (!ownedWallet) {
+        return NextResponse.json({ error: "Dompet tidak ditemukan" }, { status: 404 });
+      }
+    }
     const [created] = await db
       .insert(investmentTransactions)
       .values({
@@ -168,11 +216,6 @@ export async function POST(req: Request) {
           .from(categories)
           .where(and(eq(categories.userId, user.id), eq(categories.type, txnType)))
           .limit(1);
-        const [asset] = await db
-          .select({ symbol: assets.symbol })
-          .from(assets)
-          .where(eq(assets.id, d.assetId))
-          .limit(1);
 
         await db.insert(transactions).values({
           userId: user.id,
@@ -181,7 +224,7 @@ export async function POST(req: Request) {
           categoryId: cat?.id ?? null,
           amount: total.toFixed(2),
           occurredAt: executedAt,
-          merchant: `${d.kind === "buy" ? "Beli" : "Dividen"} ${asset?.symbol ?? "Investasi"}`,
+          merchant: `${d.kind === "buy" ? "Beli" : "Dividen"} ${ownedAsset.symbol ?? "Investasi"}`,
           note: d.note || "Otomatis dari modul investasi",
         });
       }

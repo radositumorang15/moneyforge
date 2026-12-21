@@ -12,6 +12,8 @@ import {
   PieChart,
   Pie,
   Cell,
+  CartesianGrid,
+  Legend,
 } from "recharts";
 import { Money } from "@/components/money";
 import { formatCompactIDR, formatPercentID } from "@/lib/format";
@@ -46,10 +48,21 @@ type ReportData = {
 export default function ReportsPage() {
   const [months, setMonths] = useState(6);
   const [data, setData] = useState<ReportData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/reports?months=${months}`);
-    if (res.ok) setData(await res.json());
+    setLoading(true);
+    setLoadError("");
+    try {
+      const res = await fetch(`/api/reports?months=${months}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setData(await res.json());
+    } catch {
+      setLoadError("Gagal memuat laporan. Periksa koneksi lalu coba lagi.");
+    } finally {
+      setLoading(false);
+    }
   }, [months]);
 
   useEffect(() => {
@@ -57,6 +70,15 @@ export default function ReportsPage() {
   }, [load]);
 
   const s = data?.summary;
+  const monthly = data?.monthly ?? [];
+  const maxMonthly = monthly.reduce(
+    (m, row) => Math.max(m, row.income, row.expense),
+    0
+  );
+  // Domain tidak boleh [0, 0] saat semua nol — beri batas atas minimum
+  // agar sumbu & grid tetap tampil.
+  const yMax = Math.max(maxMonthly, 100_000);
+  const allZero = monthly.length > 0 && maxMonthly === 0;
 
   return (
     <div className="space-y-0 md:space-y-6">
@@ -97,15 +119,15 @@ export default function ReportsPage() {
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="glass rounded-tile p-3.5">
             <p className="text-caption text-white/75">Total Pemasukan</p>
-            <Money value={s?.totalIncome ?? 0} className="mt-1 block text-lg" />
+            {loading && !data ? <div className="mt-1 h-6 w-24 animate-pulse rounded bg-white/20" /> : <Money value={s?.totalIncome ?? 0} className="mt-1 block text-lg" />}
           </div>
           <div className="glass rounded-tile p-3.5">
             <p className="text-caption text-white/75">Total Pengeluaran</p>
-            <Money value={s?.totalExpense ?? 0} className="mt-1 block text-lg" />
+            {loading && !data ? <div className="mt-1 h-6 w-24 animate-pulse rounded bg-white/20" /> : <Money value={s?.totalExpense ?? 0} className="mt-1 block text-lg" />}
           </div>
           <div className="glass rounded-tile p-3.5">
             <p className="text-caption text-white/75">Arus Kas Bersih</p>
-            <Money value={s?.netCashflow ?? 0} showPlus className="mt-1 block text-lg" />
+            {loading && !data ? <div className="mt-1 h-6 w-24 animate-pulse rounded bg-white/20" /> : <Money value={s?.netCashflow ?? 0} showPlus className="mt-1 block text-lg" />}
           </div>
           <div className="glass rounded-tile p-3.5">
             <p className="text-caption text-white/75">Rasio Tabungan</p>
@@ -123,33 +145,65 @@ export default function ReportsPage() {
           <h2 className="mb-4 text-lg font-semibold">
             Tren Pemasukan vs Pengeluaran ({months} Bulan)
           </h2>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data?.monthly ?? []}>
-                <XAxis dataKey="label" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis
-                  tickFormatter={(v) => formatCompactIDR(v).replace("Rp ", "")}
-                  tick={{ fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={56}
-                />
-                <RechartsTooltip
-                  formatter={(v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`}
-                />
-                <Bar dataKey="income" name="Pemasukan" fill="#1E9E5A" radius={[8, 8, 0, 0]} />
-                <Bar dataKey="expense" name="Pengeluaran" fill="#E2541B" radius={[8, 8, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {loadError ? (
+            <div className="rounded-tile bg-negative/10 p-6 text-center text-sm text-negative" role="alert">
+              <p>{loadError}</p>
+              <button
+                type="button"
+                onClick={load}
+                className="mt-3 h-9 rounded-full bg-ink px-4 text-xs font-semibold text-on-ink dark:bg-white dark:text-ink"
+              >
+                Coba lagi
+              </button>
+            </div>
+          ) : loading && !data ? (
+            <div className="h-64 w-full animate-pulse rounded-tile bg-surface-2" aria-label="Memuat grafik tren" />
+          ) : (
+            <>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={monthly}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
+                    <YAxis
+                      domain={[0, yMax]}
+                      tickFormatter={(v: number) => formatCompactIDR(v)}
+                      tick={{ fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      width={72}
+                    />
+                    <RechartsTooltip
+                      formatter={(v: number, name: string) => [
+                        `Rp ${Math.round(v).toLocaleString("id-ID")}`,
+                        name,
+                      ]}
+                    />
+                    <Legend />
+                    <Bar dataKey="income" name="Pemasukan" fill="#1E9E5A" radius={[8, 8, 0, 0]} />
+                    <Bar dataKey="expense" name="Pengeluaran" fill="#E2541B" radius={[8, 8, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              {allZero && (
+                <p className="mt-3 rounded-tile bg-surface-2 p-4 text-center text-sm text-text-2">
+                  Belum ada pemasukan maupun pengeluaran pada {months} bulan terakhir,
+                  jadi grafik masih kosong. Catat transaksi pertamamu untuk melihat tren
+                  arus kas di sini.
+                </p>
+              )}
+            </>
+          )}
         </section>
 
         {/* Expense Breakdown Donut */}
         <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-5 dark:md:border dark:md:border-line">
           <h2 className="mb-4 text-lg font-semibold">Pengeluaran per Kategori</h2>
-          {!data || data.expenseBreakdown.length === 0 ? (
+          {loading && !data ? (
+            <div className="h-52 w-full animate-pulse rounded-tile bg-surface-2" aria-label="Memuat pengeluaran per kategori" />
+          ) : !data || data.expenseBreakdown.length === 0 ? (
             <p className="rounded-tile bg-surface-2 p-8 text-center text-sm text-text-2">
-              Belum ada data pengeluaran.
+              Belum ada data pengeluaran pada periode ini.
             </p>
           ) : (
             <>

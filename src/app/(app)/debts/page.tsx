@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Plus, Trash2, Scale } from "lucide-react";
+import { Plus, Trash2, Scale, X } from "lucide-react";
 import { Money } from "@/components/money";
 import { formatDateID } from "@/lib/format";
 
@@ -23,6 +23,9 @@ export default function DebtsPage() {
   const [principal, setPrincipal] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [note, setNote] = useState("");
+  const [payTarget, setPayTarget] = useState<Debt | null>(null);
+  const [payAmount, setPayAmount] = useState("");
+  const [paying, setPaying] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/planning?kind=debts");
@@ -55,16 +58,24 @@ export default function DebtsPage() {
     load();
   }
 
-  async function payDebt(d: Debt) {
-    const rem = Math.max(0, d.principal - d.paidAmount);
-    const val = prompt(`Nominal pembayaran untuk ${d.counterparty} (sisa Rp ${rem.toLocaleString("id-ID")}):`, String(rem));
-    const num = Number(val);
+  function openPay(d: Debt) {
+    setPayTarget(d);
+    setPayAmount(String(Math.round(Math.max(0, d.principal - d.paidAmount))));
+  }
+
+  async function payDebt(e: React.FormEvent) {
+    e.preventDefault();
+    if (!payTarget) return;
+    const num = Number(payAmount);
     if (!num || num <= 0) return;
+    setPaying(true);
     await fetch("/api/planning", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "pay_debt", id: d.id, amount: num }),
+      body: JSON.stringify({ action: "pay_debt", id: payTarget.id, amount: num }),
     });
+    setPaying(false);
+    setPayTarget(null);
     load();
   }
 
@@ -85,6 +96,7 @@ export default function DebtsPage() {
     .reduce((s, d) => s + Math.max(0, d.principal - d.paidAmount), 0);
 
   return (
+    <>
     <div className="space-y-0 md:space-y-6">
       <section className="rounded-b-sheet bg-hero px-4 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-10 text-white md:rounded-sheet md:p-8">
         <h1 className="text-2xl font-semibold lg:text-3xl">Utang & Piutang</h1>
@@ -137,7 +149,7 @@ export default function DebtsPage() {
                         {!d.settledAt ? (
                           <button
                             type="button"
-                            onClick={() => payDebt(d)}
+                            onClick={() => openPay(d)}
                             className="rounded-full bg-ink px-3 py-1 text-xs font-semibold text-on-ink dark:bg-white dark:text-ink"
                           >
                             Catat Bayar
@@ -149,6 +161,7 @@ export default function DebtsPage() {
                         )}
                         <button
                           type="button"
+                          aria-label={`Hapus catatan ${d.counterparty}`}
                           onClick={() => deleteDebt(d.id)}
                           className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
                         >
@@ -230,5 +243,42 @@ export default function DebtsPage() {
         </section>
       </div>
     </div>
+      {payTarget && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Catat pembayaran">
+          <form onSubmit={payDebt} className="w-full max-w-sm space-y-4 rounded-card bg-surface p-6 shadow-card">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold">Catat Pembayaran</h2>
+                <p className="text-sm text-text-2">
+                  {payTarget.counterparty} · sisa{" "}
+                  <Money value={Math.max(0, payTarget.principal - payTarget.paidAmount)} />
+                </p>
+              </div>
+              <button type="button" aria-label="Tutup" onClick={() => setPayTarget(null)} className="grid size-8 place-items-center rounded-full text-text-2 hover:bg-surface-2">
+                <X className="size-4" />
+              </button>
+            </div>
+            <input
+              type="number"
+              min="1"
+              required
+              autoFocus
+              placeholder="Nominal pembayaran (Rp)"
+              value={payAmount}
+              onChange={(e) => setPayAmount(e.target.value)}
+              className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular"
+            />
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setPayTarget(null)} className="h-11 flex-1 rounded-full bg-surface-2 text-sm font-semibold">
+                Batal
+              </button>
+              <button type="submit" disabled={paying} className="h-11 flex-1 rounded-full bg-ink text-sm font-semibold text-on-ink dark:bg-white dark:text-ink">
+                {paying ? "Menyimpan..." : "Simpan"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
   );
 }

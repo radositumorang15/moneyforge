@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { BookOpen, Plus, Trash2 } from "lucide-react";
+import { BookOpen, Plus, Trash2, Pin, PinOff, Pencil, Search, X } from "lucide-react";
 import { formatDateID } from "@/lib/format";
 
 type NoteRow = {
@@ -9,12 +9,33 @@ type NoteRow = {
   title: string;
   body: string;
   noteDate: string;
+  pinned?: boolean;
+  tags?: string[];
 };
+
+function parseTags(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .slice(0, 10);
+}
 
 export default function NotesPage() {
   const [notes, setNotes] = useState<NoteRow[]>([]);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [tagsInput, setTagsInput] = useState("");
+  const [pinnedNew, setPinnedNew] = useState(false);
+  const [search, setSearch] = useState("");
+
+  // Dialog edit catatan
+  const [editNote, setEditNote] = useState<NoteRow | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editBody, setEditBody] = useState("");
+  const [editTags, setEditTags] = useState("");
+  const [editPinned, setEditPinned] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/planning?kind=notes");
@@ -35,11 +56,56 @@ export default function NotesPage() {
         action: "create_note",
         title: title.trim(),
         body: body.trim(),
+        pinned: pinnedNew,
+        tags: parseTags(tagsInput),
       }),
     });
     setTitle("");
     setBody("");
+    setTagsInput("");
+    setPinnedNew(false);
     load();
+  }
+
+  async function updateNote(note: NoteRow, patch: Partial<NoteRow>) {
+    await fetch("/api/planning", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_note",
+        id: note.id,
+        title: patch.title ?? note.title,
+        body: patch.body ?? note.body,
+        pinned: patch.pinned ?? note.pinned ?? false,
+        tags: patch.tags ?? note.tags ?? [],
+      }),
+    });
+    load();
+  }
+
+  function openEdit(n: NoteRow) {
+    setEditNote(n);
+    setEditTitle(n.title);
+    setEditBody(n.body);
+    setEditTags((n.tags ?? []).join(", "));
+    setEditPinned(Boolean(n.pinned));
+  }
+
+  async function submitEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editNote || !editTitle.trim() || !editBody.trim()) return;
+    setSavingEdit(true);
+    try {
+      await updateNote(editNote, {
+        title: editTitle.trim(),
+        body: editBody.trim(),
+        pinned: editPinned,
+        tags: parseTags(editTags),
+      });
+      setEditNote(null);
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   async function deleteNote(id: string) {
@@ -50,6 +116,17 @@ export default function NotesPage() {
     });
     load();
   }
+
+  const q = search.trim().toLowerCase();
+  const visibleNotes = notes
+    .filter(
+      (n) =>
+        !q ||
+        n.title.toLowerCase().includes(q) ||
+        n.body.toLowerCase().includes(q) ||
+        (n.tags ?? []).some((t) => t.toLowerCase().includes(q))
+    )
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
 
   return (
     <div className="space-y-0 md:space-y-6">
@@ -62,13 +139,26 @@ export default function NotesPage() {
 
       <div className="relative -mt-6 grid gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
         <section className="space-y-3 lg:col-span-8">
-          {notes.length === 0 ? (
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-text-2" />
+            <input
+              type="search"
+              aria-label="Cari catatan"
+              placeholder="Cari judul, isi, atau label catatan..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-11 w-full rounded-full border border-line bg-surface-2 pl-10 pr-4 text-sm focus:border-accent focus:bg-surface focus:outline-none"
+            />
+          </div>
+          {visibleNotes.length === 0 ? (
             <div className="rounded-card bg-surface-2 p-10 text-center text-sm text-text-2 md:bg-surface md:shadow-card">
-              Belum ada catatan keuangan. Tulis rencana bulananmu di samping.
+              {notes.length === 0
+                ? "Belum ada catatan keuangan. Tulis rencana bulananmu di samping."
+                : `Tidak ada catatan yang cocok dengan "${search}". Coba kata kunci lain.`}
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              {notes.map((n) => (
+              {visibleNotes.map((n) => (
                 <article
                   key={n.id}
                   className="rounded-card bg-surface-2 p-5 md:bg-surface md:shadow-card dark:md:border dark:md:border-line"
@@ -78,15 +168,59 @@ export default function NotesPage() {
                       <p className="text-caption text-text-2">{formatDateID(n.noteDate)}</p>
                       <h3 className="mt-0.5 font-semibold">{n.title}</h3>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteNote(n.id)}
-                      className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                    <div className="flex shrink-0 gap-1">
+                      <button
+                        type="button"
+                        onClick={() => updateNote(n, { pinned: !n.pinned })}
+                        aria-label={n.pinned ? `Lepas sematan catatan ${n.title}` : `Sematkan catatan ${n.title}`}
+                        aria-pressed={Boolean(n.pinned)}
+                        title={n.pinned ? "Lepas sematan" : "Sematkan di atas"}
+                        className={`grid size-8 place-items-center rounded-full hover:bg-surface-2 ${
+                          n.pinned ? "text-accent" : "text-text-2 hover:text-text"
+                        }`}
+                      >
+                        {n.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(n)}
+                        aria-label={`Edit catatan ${n.title}`}
+                        title="Edit catatan"
+                        className="grid size-8 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text"
+                      >
+                        <Pencil className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteNote(n.id)}
+                        aria-label={`Hapus catatan ${n.title}`}
+                        title="Hapus catatan"
+                        className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-text-2">{n.body}</p>
+                  {(n.pinned || (n.tags ?? []).length > 0) && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {n.pinned && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2.5 py-0.5 text-caption font-semibold text-accent">
+                          <Pin className="size-3" /> Disematkan
+                        </span>
+                      )}
+                      {(n.tags ?? []).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setSearch(t)}
+                          className="rounded-full bg-surface-2 px-2.5 py-0.5 text-caption font-medium text-text-2 hover:text-text md:bg-surface-2"
+                        >
+                          #{t}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </article>
               ))}
             </div>
@@ -113,6 +247,23 @@ export default function NotesPage() {
               onChange={(e) => setBody(e.target.value)}
               className="w-full rounded-tile border border-line bg-surface-2 p-4 text-base focus:border-accent focus:outline-none"
             />
+            <input
+              type="text"
+              aria-label="Label catatan, pisahkan dengan koma"
+              placeholder="Label, pisahkan koma (mis. anggaran, liburan)"
+              value={tagsInput}
+              onChange={(e) => setTagsInput(e.target.value)}
+              className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base focus:border-accent focus:outline-none"
+            />
+            <label className="flex items-center gap-2 text-sm text-text-2">
+              <input
+                type="checkbox"
+                checked={pinnedNew}
+                onChange={(e) => setPinnedNew(e.target.checked)}
+                className="size-4 accent-accent"
+              />
+              Sematkan di atas
+            </label>
             <button
               type="submit"
               className="flex h-12 w-full items-center justify-center gap-1.5 rounded-full bg-ink text-sm font-semibold text-on-ink dark:bg-white dark:text-ink"
@@ -122,6 +273,82 @@ export default function NotesPage() {
           </form>
         </section>
       </div>
+
+      {editNote && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+          onClick={() => setEditNote(null)}
+        >
+          <form
+            onSubmit={submitEdit}
+            className="w-full max-w-md space-y-3.5 rounded-t-sheet bg-surface p-6 sm:rounded-sheet dark:border dark:border-line"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Edit catatan ${editNote.title}`}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">Edit Catatan</h3>
+              <button
+                type="button"
+                aria-label="Tutup"
+                onClick={() => setEditNote(null)}
+                className="grid size-9 place-items-center rounded-full bg-surface-2 text-text-2 hover:text-text"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <input
+              required
+              aria-label="Judul catatan"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base focus:border-accent focus:outline-none"
+            />
+            <textarea
+              required
+              rows={5}
+              aria-label="Isi catatan"
+              value={editBody}
+              onChange={(e) => setEditBody(e.target.value)}
+              className="w-full rounded-tile border border-line bg-surface-2 p-4 text-base focus:border-accent focus:outline-none"
+            />
+            <input
+              type="text"
+              aria-label="Label catatan, pisahkan dengan koma"
+              placeholder="Label, pisahkan koma (mis. anggaran, liburan)"
+              value={editTags}
+              onChange={(e) => setEditTags(e.target.value)}
+              className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base focus:border-accent focus:outline-none"
+            />
+            <label className="flex items-center gap-2 text-sm text-text-2">
+              <input
+                type="checkbox"
+                checked={editPinned}
+                onChange={(e) => setEditPinned(e.target.checked)}
+                className="size-4 accent-accent"
+              />
+              Sematkan di atas
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setEditNote(null)}
+                className="h-12 flex-1 rounded-full bg-surface-2 text-sm font-semibold text-text-2"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="h-12 flex-1 rounded-full bg-ink text-sm font-semibold text-on-ink disabled:opacity-60 dark:bg-white dark:text-ink"
+              >
+                {savingEdit ? "Menyimpan..." : "Simpan Perubahan"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

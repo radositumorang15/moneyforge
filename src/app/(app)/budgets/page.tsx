@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Plus, Target, Trash2, AlertTriangle, PiggyBank } from "lucide-react";
+import { Plus, Target, Trash2, AlertTriangle, PiggyBank, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Money } from "@/components/money";
 import { CategoryIcon } from "@/components/category-icon";
-import { toMonthPeriod, formatDateID } from "@/lib/format";
+import { toMonthPeriod, formatDateID, formatMonthYearFromPeriodID, shiftMonthPeriod } from "@/lib/format";
 import { useApp } from "@/components/providers";
 
 type BudgetRow = {
@@ -38,9 +38,10 @@ export default function BudgetsPage() {
   const [goals, setGoals] = useState<GoalRow[]>([]);
   const [cats, setCats] = useState<CategoryOpt[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   // Budget form
-  const [bCatId, setBCatId] = useState<string>("");
+  const [bCatId, setBCatId] = useState<string>("__total__");
   const [bAmount, setBAmount] = useState("");
   const [savingBudget, setSavingBudget] = useState(false);
 
@@ -50,23 +51,35 @@ export default function BudgetsPage() {
   const [gDeadline, setGDeadline] = useState("");
   const [savingGoal, setSavingGoal] = useState(false);
 
+  // Dialog kontribusi tabungan (pengganti prompt)
+  const [contributeGoalRow, setContributeGoalRow] = useState<GoalRow | null>(null);
+  const [contributeAmount, setContributeAmount] = useState("");
+  const [savingContribute, setSavingContribute] = useState(false);
+
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const res = await fetch(`/api/budgets?period=${period}`);
-      if (res.ok) {
-        const data = await res.json();
-        setBudgets(data.budgets ?? []);
-        setGoals(data.goals ?? []);
-        setCats(data.expenseCategories ?? []);
-        if (!bCatId && data.expenseCategories?.length > 0) {
-          setBCatId(data.expenseCategories[0].id);
-        }
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setBudgets(data.budgets ?? []);
+      setGoals(data.goals ?? []);
+      setCats(data.expenseCategories ?? []);
+      // Pilihan user tidak ditimpa; hanya perbaiki bila kategori terpilih
+      // sudah tidak ada lagi (default tetap "__total__").
+      setBCatId((prev) =>
+        prev === "__total__" ||
+        (data.expenseCategories ?? []).some((c: CategoryOpt) => c.id === prev)
+          ? prev
+          : "__total__"
+      );
+    } catch {
+      setLoadError("Gagal memuat anggaran dan kategori. Periksa koneksi lalu coba lagi.");
     } finally {
       setLoading(false);
     }
-  }, [period, bCatId]);
+  }, [period]);
 
   useEffect(() => {
     load();
@@ -123,16 +136,27 @@ export default function BudgetsPage() {
     load();
   }
 
-  async function contributeGoal(goalId: string) {
-    const val = prompt("Masukkan nominal kontribusi tabungan (Rp):");
-    const num = Number(val);
-    if (!num || num <= 0) return;
-    await fetch("/api/budgets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "contribute_goal", goalId, amount: num }),
-    });
-    load();
+  async function submitContribute(e: React.FormEvent) {
+    e.preventDefault();
+    const num = Number(contributeAmount);
+    if (!contributeGoalRow || !num || num <= 0) return;
+    setSavingContribute(true);
+    try {
+      await fetch("/api/budgets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "contribute_goal",
+          goalId: contributeGoalRow.id,
+          amount: num,
+        }),
+      });
+      setContributeGoalRow(null);
+      setContributeAmount("");
+      load();
+    } finally {
+      setSavingContribute(false);
+    }
   }
 
   async function deleteGoal(id: string) {
@@ -159,12 +183,34 @@ export default function BudgetsPage() {
               Pantau batas pengeluaran bulanan (peringatan otomatis di 80% & 100%)
             </p>
           </div>
-          <input
-            type="month"
-            value={period.slice(0, 7)}
-            onChange={(e) => setPeriod(`${e.target.value}-01`)}
-            className="glass h-10 rounded-full px-4 text-sm font-medium text-white focus:outline-none"
-          />
+          <div className="glass flex h-10 items-center gap-1 rounded-full px-1.5 text-white">
+            <button
+              type="button"
+              aria-label="Bulan sebelumnya"
+              onClick={() => setPeriod((p) => shiftMonthPeriod(p, -1))}
+              className="grid size-8 place-items-center rounded-full hover:bg-white/20"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            <span className="min-w-32 text-center text-sm font-medium" aria-live="polite">
+              {formatMonthYearFromPeriodID(period)}
+            </span>
+            <button
+              type="button"
+              aria-label="Bulan berikutnya"
+              onClick={() => setPeriod((p) => shiftMonthPeriod(p, 1))}
+              className="grid size-8 place-items-center rounded-full hover:bg-white/20"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+            <input
+              type="month"
+              aria-label="Pilih bulan anggaran"
+              value={period.slice(0, 7)}
+              onChange={(e) => e.target.value && setPeriod(`${e.target.value}-01`)}
+              className="h-8 w-9 cursor-pointer rounded-full bg-transparent text-transparent focus:outline-none [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-70 [&::-webkit-calendar-picker-indicator]:invert"
+            />
+          </div>
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-3 sm:max-w-lg">
@@ -190,15 +236,23 @@ export default function BudgetsPage() {
           <form onSubmit={saveBudget} className="grid gap-2.5 sm:grid-cols-[1fr_1fr_auto]">
             <select
               value={bCatId}
+              disabled={loading || !!loadError}
+              aria-label="Kategori anggaran"
               onChange={(e) => setBCatId(e.target.value)}
-              className="h-11 rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+              className="h-11 rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none disabled:opacity-60"
             >
-              <option value="__total__">Anggaran Total Bulanan</option>
-              {cats.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              {loading ? (
+                <option value="__total__">Memuat kategori…</option>
+              ) : (
+                <>
+                  <option value="__total__">Anggaran Total Bulanan</option>
+                  {cats.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </>
+              )}
             </select>
             <input
               type="number"
@@ -209,7 +263,7 @@ export default function BudgetsPage() {
             />
             <button
               type="submit"
-              disabled={savingBudget}
+              disabled={savingBudget || loading || !!loadError}
               className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink px-5 text-xs font-semibold text-on-ink dark:bg-white dark:text-ink"
             >
               <Plus className="size-4" />
@@ -217,11 +271,28 @@ export default function BudgetsPage() {
             </button>
           </form>
 
-          {loading ? (
-            <div className="h-32 animate-pulse rounded-tile bg-surface-2" />
+          {loadError ? (
+            <div className="rounded-tile bg-negative/10 p-6 text-center text-sm text-negative" role="alert">
+              <p>{loadError}</p>
+              <button
+                type="button"
+                onClick={load}
+                className="mt-3 h-9 rounded-full bg-ink px-4 text-xs font-semibold text-on-ink dark:bg-white dark:text-ink"
+              >
+                Coba lagi
+              </button>
+            </div>
+          ) : loading ? (
+            <div className="h-32 animate-pulse rounded-tile bg-surface-2" aria-label="Memuat anggaran" />
           ) : budgets.length === 0 ? (
             <div className="rounded-tile bg-surface-2 p-8 text-center text-sm text-text-2">
-              Belum ada anggaran untuk bulan ini. Tambahkan batas kategori di atas.
+              <p className="font-semibold text-text">
+                Belum ada anggaran untuk {formatMonthYearFromPeriodID(period)}
+              </p>
+              <p className="mt-1">
+                Pilih kategori (atau Anggaran Total Bulanan), isi batas nominal, lalu
+                tekan Simpan untuk mulai memantau pengeluaran bulan ini.
+              </p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -276,6 +347,7 @@ export default function BudgetsPage() {
                         </span>
                         <button
                           type="button"
+                          aria-label={`Hapus anggaran ${b.categoryName}`}
                           onClick={() => deleteBudget(b.id)}
                           className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
                         >
@@ -330,6 +402,7 @@ export default function BudgetsPage() {
               />
               <input
                 type="date"
+                aria-label="Tenggat target tabungan"
                 value={gDeadline}
                 onChange={(e) => setGDeadline(e.target.value)}
                 className="h-11 rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
@@ -364,13 +437,14 @@ export default function BudgetsPage() {
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => contributeGoal(g.id)}
+                        onClick={() => { setContributeGoalRow(g); setContributeAmount(""); }}
                         className="rounded-full bg-ink px-3 py-1 text-[11px] font-semibold text-on-ink dark:bg-white dark:text-ink"
                       >
                         + Nabung
                       </button>
                       <button
                         type="button"
+                        aria-label={`Hapus target tabungan ${g.name}`}
                         onClick={() => deleteGoal(g.id)}
                         className="grid size-7 place-items-center rounded-full text-text-2 hover:text-negative"
                       >
@@ -396,6 +470,71 @@ export default function BudgetsPage() {
           </div>
         </section>
       </div>
+
+      {contributeGoalRow && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+          onClick={() => setContributeGoalRow(null)}
+        >
+          <form
+            onSubmit={submitContribute}
+            className="w-full max-w-md space-y-4 rounded-t-sheet bg-surface p-6 sm:rounded-sheet dark:border dark:border-line"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Tambah tabungan ${contributeGoalRow.name}`}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">Tambah Tabungan</h3>
+              <button
+                type="button"
+                aria-label="Tutup"
+                onClick={() => setContributeGoalRow(null)}
+                className="grid size-9 place-items-center rounded-full bg-surface-2 text-text-2 hover:text-text"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <p className="text-sm text-text-2">
+              {contributeGoalRow.name}: terkumpul{" "}
+              <Money value={contributeGoalRow.currentAmount} className="text-text" /> dari{" "}
+              <Money value={contributeGoalRow.targetAmount} className="text-text" />
+            </p>
+            <div>
+              <label htmlFor="contribute-amount" className="mb-1 block text-label text-text-2">
+                Nominal kontribusi (Rp)
+              </label>
+              <input
+                id="contribute-amount"
+                type="number"
+                inputMode="numeric"
+                autoFocus
+                min={1}
+                placeholder="mis. 500000"
+                value={contributeAmount}
+                onChange={(e) => setContributeAmount(e.target.value)}
+                className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular focus:border-accent focus:outline-none"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setContributeGoalRow(null)}
+                className="h-12 flex-1 rounded-full bg-surface-2 text-sm font-semibold text-text-2"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingContribute || !Number(contributeAmount)}
+                className="h-12 flex-1 rounded-full bg-ink text-sm font-semibold text-on-ink disabled:opacity-60 dark:bg-white dark:text-ink"
+              >
+                {savingContribute ? "Menyimpan..." : "Simpan Kontribusi"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

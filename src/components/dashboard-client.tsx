@@ -263,7 +263,7 @@ export function DashboardClient({
                 className="font-semibold text-white"
                 prefixClassName="opacity-70"
               />{" "}
-              · Net Worth:{" "}
+              · Kekayaan Bersih:{" "}
               <Money
                 value={data.netWorth}
                 currency={currency}
@@ -473,8 +473,13 @@ export function DashboardClient({
             </Link>
           </header>
 
+          {activeCategories.length === 0 ? (
+            <p className="rounded-tile bg-surface-2 p-6 text-center text-sm text-text-2">
+              Belum ada kategori {heroTab === "expense" ? "pengeluaran" : "pemasukan"}.
+            </p>
+          ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-            {activeCategories.slice(0, 8).map((cat) => {
+            {activeCategories.map((cat) => {
               const up = cat.deltaPct >= 0;
               // DESIGN.md 2.3: For expenses, up = negative (red), down = positive (green). Opposite for income.
               const isGood = heroTab === "expense" ? !up : up;
@@ -515,6 +520,7 @@ export function DashboardClient({
               );
             })}
           </div>
+          )}
         </section>
 
         {/* Budget Progress Summary */}

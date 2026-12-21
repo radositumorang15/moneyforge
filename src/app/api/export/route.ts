@@ -14,7 +14,63 @@ import {
   assets,
   investmentTransactions,
 } from "@/db/schema";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, isMissingSchemaError } from "@/lib/auth";
+
+// Select eksplisit kolom lama untuk fallback pra-migrasi (account_number,
+// reminder_days, pinned/tags belum ada di database).
+async function selectWallets(userId: string) {
+  try {
+    return await db.select().from(wallets).where(eq(wallets.userId, userId));
+  } catch (err) {
+    if (!isMissingSchemaError(err)) throw err;
+    const rows = await db
+      .select({
+        id: wallets.id, userId: wallets.userId, type: wallets.type, name: wallets.name,
+        openingBalance: wallets.openingBalance, includeInTotal: wallets.includeInTotal,
+        creditLimit: wallets.creditLimit, statementDay: wallets.statementDay,
+        dueDay: wallets.dueDay, cardLast4: wallets.cardLast4, color: wallets.color,
+        archivedAt: wallets.archivedAt, createdAt: wallets.createdAt,
+      })
+      .from(wallets)
+      .where(eq(wallets.userId, userId));
+    return rows.map((r) => ({ ...r, accountNumber: null as string | null }));
+  }
+}
+
+async function selectBills(userId: string) {
+  try {
+    return await db.select().from(bills).where(eq(bills.userId, userId));
+  } catch (err) {
+    if (!isMissingSchemaError(err)) throw err;
+    const rows = await db
+      .select({
+        id: bills.id, userId: bills.userId, name: bills.name, amount: bills.amount,
+        dueDate: bills.dueDate, frequency: bills.frequency, categoryId: bills.categoryId,
+        walletId: bills.walletId, paidTransactionId: bills.paidTransactionId,
+        paidAt: bills.paidAt, createdAt: bills.createdAt,
+      })
+      .from(bills)
+      .where(eq(bills.userId, userId));
+    return rows.map((r) => ({ ...r, reminderDays: 1 }));
+  }
+}
+
+async function selectNotes(userId: string) {
+  try {
+    return await db.select().from(notes).where(eq(notes.userId, userId));
+  } catch (err) {
+    if (!isMissingSchemaError(err)) throw err;
+    const rows = await db
+      .select({
+        id: notes.id, userId: notes.userId, title: notes.title, body: notes.body,
+        noteDate: notes.noteDate, transactionId: notes.transactionId,
+        createdAt: notes.createdAt, updatedAt: notes.updatedAt,
+      })
+      .from(notes)
+      .where(eq(notes.userId, userId));
+    return rows.map((r) => ({ ...r, pinned: false, tags: [] as string[] }));
+  }
+}
 
 export async function GET(req: Request) {
   const user = await getSessionUser();
@@ -25,14 +81,14 @@ export async function GET(req: Request) {
 
   if (format === "json") {
     const [w, c, t, b, g, bi, de, n, p, a, it] = await Promise.all([
-      db.select().from(wallets).where(eq(wallets.userId, user.id)),
+      selectWallets(user.id),
       db.select().from(categories).where(eq(categories.userId, user.id)),
       db.select().from(transactions).where(eq(transactions.userId, user.id)),
       db.select().from(budgets).where(eq(budgets.userId, user.id)),
       db.select().from(goals).where(eq(goals.userId, user.id)),
-      db.select().from(bills).where(eq(bills.userId, user.id)),
+      selectBills(user.id),
       db.select().from(debts).where(eq(debts.userId, user.id)),
-      db.select().from(notes).where(eq(notes.userId, user.id)),
+      selectNotes(user.id),
       db.select().from(portfolios).where(eq(portfolios.userId, user.id)),
       db.select().from(assets).where(eq(assets.userId, user.id)),
       db
@@ -80,7 +136,7 @@ export async function GET(req: Request) {
       .where(eq(transactions.userId, user.id))
       .orderBy(desc(transactions.occurredAt)),
     db.select().from(categories).where(eq(categories.userId, user.id)),
-    db.select().from(wallets).where(eq(wallets.userId, user.id)),
+    selectWallets(user.id),
   ]);
 
   const catMap = new Map(cats.map((c) => [c.id, c.name]));

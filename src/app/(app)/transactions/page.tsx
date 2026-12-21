@@ -30,6 +30,13 @@ export default function TransactionsPage() {
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [walletId, setWalletId] = useState("");
+  const [sort, setSort] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc">("newest");
+  const [categories, setCategories] = useState<{ id: string; name: string; type: string }[]>([]);
+  const [wallets, setWallets] = useState<{ id: string; name: string }[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -37,6 +44,10 @@ export default function TransactionsPage() {
       const params = new URLSearchParams();
       if (typeFilter !== "all") params.set("type", typeFilter);
       if (search.trim()) params.set("q", search.trim());
+      if (categoryId) params.set("categoryId", categoryId);
+      if (walletId) params.set("walletId", walletId);
+      if (fromDate) params.set("from", new Date(`${fromDate}T00:00:00`).toISOString());
+      if (toDate) params.set("to", new Date(`${toDate}T23:59:59.999`).toISOString());
       const res = await fetch(`/api/transactions?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
@@ -45,11 +56,27 @@ export default function TransactionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [typeFilter, search]);
+  }, [typeFilter, search, categoryId, walletId, fromDate, toDate]);
 
   useEffect(() => {
     load();
   }, [load, refreshKey]);
+
+  // Daftar kategori & dompet untuk filter; kategori awal dari ?categoryId=
+  // (tautan dari grid kategori di beranda).
+  useEffect(() => {
+    const initialCat = new URLSearchParams(window.location.search).get("categoryId");
+    if (initialCat) setCategoryId(initialCat);
+    Promise.all([
+      fetch("/api/categories").then((r) => (r.ok ? r.json() : { categories: [] })),
+      fetch("/api/wallets").then((r) => (r.ok ? r.json() : { wallets: [] })),
+    ])
+      .then(([c, w]) => {
+        setCategories(c.categories ?? []);
+        setWallets(w.wallets ?? []);
+      })
+      .catch(() => {});
+  }, []);
 
   async function handleDelete(id: string) {
     if (!confirm("Hapus transaksi ini?")) return;
@@ -77,12 +104,37 @@ export default function TransactionsPage() {
     load();
   }
 
-  // Group by date string
-  const groups = txns.reduce<Record<string, Txn[]>>((acc, t) => {
-    const key = formatDateID(t.occurredAt);
-    (acc[key] ??= []).push(t);
-    return acc;
-  }, {});
+  const sortedTxns = [...txns].sort((a, b) => {
+    switch (sort) {
+      case "oldest":
+        return +new Date(a.occurredAt) - +new Date(b.occurredAt);
+      case "amount_desc":
+        return b.amount - a.amount;
+      case "amount_asc":
+        return a.amount - b.amount;
+      default:
+        return +new Date(b.occurredAt) - +new Date(a.occurredAt);
+    }
+  });
+
+  // Kelompokkan per tanggal; urutan jumlah ditampilkan sebagai satu daftar.
+  const groups: Record<string, Txn[]> =
+    sort === "amount_desc" || sort === "amount_asc"
+      ? { "Semua transaksi": sortedTxns }
+      : sortedTxns.reduce<Record<string, Txn[]>>((acc, t) => {
+          const key = formatDateID(t.occurredAt);
+          (acc[key] ??= []).push(t);
+          return acc;
+        }, {});
+
+  const hasActiveFilters = Boolean(fromDate || toDate || categoryId || walletId);
+  function resetFilters() {
+    setFromDate("");
+    setToDate("");
+    setCategoryId("");
+    setWalletId("");
+    setSort("newest");
+  }
 
   const totalIn = txns.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
   const totalOut = txns.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
@@ -139,7 +191,7 @@ export default function TransactionsPage() {
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-text-2" />
             <input
               type="search"
-              placeholder="Cari merchant, catatan, kategori..."
+              placeholder="Cari judul/toko, catatan, kategori..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="h-11 w-full rounded-full border border-line bg-surface-2 pl-10 pr-4 text-sm focus:border-accent focus:bg-surface focus:outline-none"
@@ -171,6 +223,86 @@ export default function TransactionsPage() {
             ))}
           </div>
         </div>
+
+        {/* Filter rentang tanggal, kategori, dompet, pengurutan */}
+        <div className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+          <label className="block">
+            <span className="mb-1 block text-label text-text-2">
+              Dari tanggal{fromDate ? ` — ${formatDateID(fromDate)}` : ""}
+            </span>
+            <input
+              type="date"
+              value={fromDate}
+              max={toDate || undefined}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-label text-text-2">
+              Sampai tanggal{toDate ? ` — ${formatDateID(toDate)}` : ""}
+            </span>
+            <input
+              type="date"
+              value={toDate}
+              min={fromDate || undefined}
+              onChange={(e) => setToDate(e.target.value)}
+              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-label text-text-2">Kategori</span>
+            <select
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+            >
+              <option value="">Semua kategori</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.type === "income" ? "Pemasukan" : "Pengeluaran"})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-label text-text-2">Dompet</span>
+            <select
+              value={walletId}
+              onChange={(e) => setWalletId(e.target.value)}
+              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+            >
+              <option value="">Semua dompet</option>
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="col-span-2 block lg:col-span-1">
+            <span className="mb-1 block text-label text-text-2">Urutkan</span>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as typeof sort)}
+              className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+            >
+              <option value="newest">Terbaru</option>
+              <option value="oldest">Terlama</option>
+              <option value="amount_desc">Jumlah terbesar</option>
+              <option value="amount_asc">Jumlah terkecil</option>
+            </select>
+          </label>
+        </div>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="mb-5 h-9 rounded-full bg-surface-2 px-4 text-xs font-semibold text-text-2 hover:text-text"
+          >
+            Atur ulang filter
+          </button>
+        )}
 
         {/* List grouped by day */}
         {loading ? (
@@ -237,6 +369,7 @@ export default function TransactionsPage() {
                             type="button"
                             onClick={() => handleDuplicate(t)}
                             title="Duplikasi"
+                            aria-label="Duplikasi transaksi"
                             className="grid size-8 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text"
                           >
                             <Copy className="size-3.5" />
@@ -245,6 +378,7 @@ export default function TransactionsPage() {
                             type="button"
                             onClick={() => handleDelete(t.id)}
                             title="Hapus"
+                            aria-label="Hapus transaksi"
                             className="grid size-8 place-items-center rounded-full text-text-2 hover:bg-negative/10 hover:text-negative"
                           >
                             <Trash2 className="size-3.5" />

@@ -145,6 +145,7 @@ export function AppShell({
         <div className="space-y-2 border-t border-line pt-4">
           <button
             type="button"
+            aria-label="Tambah transaksi"
             onClick={() => openQuickAdd("expense")}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-4 text-sm font-semibold text-on-ink transition active:scale-[0.98] dark:bg-white dark:text-ink"
           >
@@ -156,6 +157,8 @@ export function AppShell({
             <button
               type="button"
               onClick={togglePrivacy}
+              aria-label={privacyMode ? "Tampilkan nominal" : "Sembunyikan nominal"}
+              aria-pressed={privacyMode}
               title={privacyMode ? "Tampilkan nominal" : "Sembunyikan nominal"}
               className="flex h-10 items-center gap-2 rounded-full px-2.5 text-xs font-medium text-text-2 hover:bg-surface-2 hover:text-text"
             >
@@ -171,6 +174,7 @@ export function AppShell({
             <button
               type="button"
               onClick={handleLogout}
+              aria-label="Keluar dari akun"
               title="Keluar"
               className="grid size-10 place-items-center rounded-full text-text-2 hover:bg-negative/10 hover:text-negative"
             >
