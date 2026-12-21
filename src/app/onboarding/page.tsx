@@ -31,9 +31,12 @@ export default function OnboardingPage() {
           openingBalance: Number(openingBalance) || 0,
         }),
       });
-      const data = await res.json();
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) {
-        setError(data.error || "Gagal menyelesaikan pengaturan awal");
+        setError(
+          data?.error ||
+            `Gagal menyelesaikan pengaturan awal (server ${res.status}). Coba lagi.`
+        );
         return;
       }
       router.push("/");

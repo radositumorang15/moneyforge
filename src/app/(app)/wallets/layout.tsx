@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Dompet — Duitku",
+  title: "Dompet",
   description: "Kelola rekening bank, dompet digital, tunai, dan kartu kreditmu.",
 };
 

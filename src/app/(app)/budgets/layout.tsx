@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Anggaran & Target Tabungan — Duitku",
+  title: "Anggaran & Target Tabungan",
   description: "Pantau batas pengeluaran bulanan dan target tabunganmu.",
 };
 

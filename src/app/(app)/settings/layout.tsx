@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Pengaturan — Duitku",
+  title: "Pengaturan",
   description: "Profil akun, kata sandi, notifikasi, tema, dan privasi.",
 };
 

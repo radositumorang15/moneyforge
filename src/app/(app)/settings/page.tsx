@@ -168,6 +168,17 @@ export default function SettingsPage() {
         {/* Profile Form */}
         <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card dark:md:border dark:md:border-line">
           <h2 className="mb-4 text-lg font-semibold">Profil & Preferensi</h2>
+          {!user ? (
+            <div aria-label="Memuat profil" className="space-y-4">
+              <div className="h-12 animate-pulse rounded-tile bg-surface-2" />
+              <div className="h-12 animate-pulse rounded-tile bg-surface-2" />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="h-12 animate-pulse rounded-tile bg-surface-2" />
+                <div className="h-12 animate-pulse rounded-tile bg-surface-2" />
+              </div>
+              <p className="text-sm text-text-2">Memuat profil…</p>
+            </div>
+          ) : (
           <form onSubmit={saveProfile} className="space-y-4">
             <div>
               <label className="mb-1 block text-label text-text-2">Email Akun</label>
@@ -217,6 +228,7 @@ export default function SettingsPage() {
               {saved ? "Tersimpan!" : "Simpan Perubahan"}
             </button>
           </form>
+          )}
         </section>
 
         {/* Ganti Kata Sandi + Notifikasi */}
@@ -284,6 +296,14 @@ export default function SettingsPage() {
             <p className="mb-4 text-sm text-text-2">
               Atur pengingat yang ingin kamu terima di aplikasi.
             </p>
+            {!notifLoaded ? (
+              <div aria-label="Memuat preferensi notifikasi" className="space-y-2.5">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-[68px] animate-pulse rounded-tile bg-surface-2" />
+                ))}
+                <p className="text-sm text-text-2">Memuat preferensi notifikasi…</p>
+              </div>
+            ) : (
             <div className="space-y-2.5">
               {(
                 [
@@ -319,6 +339,7 @@ export default function SettingsPage() {
                 </button>
               ))}
             </div>
+            )}
             {notifMessage && (
               <p
                 role="alert"

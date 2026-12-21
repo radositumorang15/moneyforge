@@ -26,7 +26,7 @@ const SECTIONS: { heading: string; body: string[] }[] = [
   {
     heading: "3. Penggunaan data",
     body: [
-      "Data kamu gunakan semata-mata untuk menjalankan fitur Duitku: menampilkan ringkasan keuangan, menghitung anggaran dan kekayaan bersih, serta memantau nilai portofolio. Harga pasar investasi (bila ditampilkan) berasal dari penyedia data publik dan tidak dikaitkan dengan identitasmu.",
+      "Data kamu digunakan semata-mata untuk menjalankan fitur Duitku: menampilkan ringkasan keuangan, menghitung anggaran dan kekayaan bersih, serta memantau nilai portofolio. Harga pasar investasi (bila ditampilkan) berasal dari penyedia data publik dan tidak dikaitkan dengan identitasmu.",
     ],
   },
   {

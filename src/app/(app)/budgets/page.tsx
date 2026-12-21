@@ -6,6 +6,7 @@ import { Money } from "@/components/money";
 import { CategoryIcon } from "@/components/category-icon";
 import { toMonthPeriod, formatDateID, formatMonthYearFromPeriodID, shiftMonthPeriod } from "@/lib/format";
 import { useApp } from "@/components/providers";
+import { DateField, MonthField } from "@/components/date-field";
 
 type BudgetRow = {
   id: string;
@@ -203,12 +204,11 @@ export default function BudgetsPage() {
             >
               <ChevronRight className="size-4" />
             </button>
-            <input
-              type="month"
-              aria-label="Pilih bulan anggaran"
+            <MonthField
+              ariaLabel="Pilih bulan anggaran"
               value={period.slice(0, 7)}
-              onChange={(e) => e.target.value && setPeriod(`${e.target.value}-01`)}
-              className="h-8 w-9 cursor-pointer rounded-full bg-transparent text-transparent focus:outline-none [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-70 [&::-webkit-calendar-picker-indicator]:invert"
+              onChange={(v) => v && setPeriod(`${v}-01`)}
+              className="grid size-8 place-items-center rounded-full text-white/80 hover:bg-white/20"
             />
           </div>
         </div>
@@ -400,12 +400,12 @@ export default function BudgetsPage() {
                 onChange={(e) => setGTarget(e.target.value)}
                 className="h-11 rounded-tile border border-line bg-surface-2 px-3.5 text-sm tabular focus:border-accent focus:outline-none"
               />
-              <input
-                type="date"
-                aria-label="Tenggat target tabungan"
+              <DateField
+                ariaLabel="Tenggat target tabungan"
                 value={gDeadline}
-                onChange={(e) => setGDeadline(e.target.value)}
-                className="h-11 rounded-tile border border-line bg-surface-2 px-3 text-sm focus:border-accent focus:outline-none"
+                onChange={setGDeadline}
+                allowClear
+                className="h-11 rounded-tile border border-line bg-surface-2 px-3 text-sm"
               />
             </div>
             <button

@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Plus, Trash2, Scale, X } from "lucide-react";
 import { Money } from "@/components/money";
 import { formatDateID } from "@/lib/format";
+import { DateField } from "@/components/date-field";
 
 type Debt = {
   id: string;
@@ -221,11 +222,12 @@ export default function DebtsPage() {
               onChange={(e) => setPrincipal(e.target.value)}
               className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base tabular"
             />
-            <input
-              type="date"
+            <DateField
               value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base"
+              onChange={setDueDate}
+              ariaLabel="Tanggal jatuh tempo utang"
+              allowClear
+              className="h-12 rounded-tile border border-line bg-surface-2 px-4 text-base"
             />
             <input
               placeholder="Catatan (opsional)"

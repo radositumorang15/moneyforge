@@ -18,6 +18,7 @@ import {
   Tooltip as RechartsTooltip,
 } from "recharts";
 import { Money } from "@/components/money";
+import { DateField } from "@/components/date-field";
 import { CATEGORY_PALETTE, formatPercentID, formatDateID } from "@/lib/format";
 
 const ASSET_TYPE_LABELS: Record<string, string> = {
@@ -668,12 +669,12 @@ export default function InvestmentsPage() {
                   <label htmlFor="txn-date" className="mb-1 block text-label text-text-2">
                     Tanggal transaksi{tDate ? ` — ${formatDateID(tDate)}` : ""}
                   </label>
-                  <input
+                  <DateField
                     id="txn-date"
-                    type="date"
                     value={tDate}
-                    onChange={(e) => setTDate(e.target.value)}
-                    className="h-11 w-full rounded-tile border border-line bg-surface-2 px-3.5 text-sm"
+                    onChange={setTDate}
+                    ariaLabel="Tanggal transaksi"
+                    className="h-11 rounded-tile border border-line bg-surface-2 px-3.5 text-sm"
                   />
                 </div>
 
