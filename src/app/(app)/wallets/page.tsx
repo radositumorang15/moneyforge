@@ -275,7 +275,7 @@ export default function WalletsPage() {
         </p>
       </section>
 
-      <div className="relative -mt-6 grid gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
+      <div className="relative -mt-6 grid grid-cols-1 gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
         <section className="space-y-3 lg:col-span-8">
           {loadError ? (
             <div className="rounded-tile bg-negative/10 p-6 text-center text-sm text-negative" role="alert">
@@ -289,7 +289,7 @@ export default function WalletsPage() {
               </button>
             </div>
           ) : loading ? (
-            <div className="grid gap-3 sm:grid-cols-2" aria-label="Memuat dompet">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Memuat dompet">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="h-40 animate-pulse rounded-card bg-surface-2" />
               ))}
@@ -303,7 +303,7 @@ export default function WalletsPage() {
               </p>
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {wallets.map((w) => {
                 const Icon =
                   w.type === "bank"

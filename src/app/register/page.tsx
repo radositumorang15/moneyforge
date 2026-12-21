@@ -81,7 +81,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-2">
+    <div className="grid grid-cols-1 min-h-dvh lg:grid-cols-2">
       <div className="relative flex flex-col justify-between overflow-hidden bg-hero px-6 pt-[calc(env(safe-area-inset-top)+2rem)] pb-10 text-white lg:p-12">
         <Link href="/" className="flex w-fit items-center gap-2.5" aria-label="Duitku — kembali ke beranda">
           <span className="grid size-10 place-items-center rounded-2xl bg-white/15 backdrop-blur-md ring-1 ring-white/25">
