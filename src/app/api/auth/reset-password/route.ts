@@ -10,6 +10,8 @@ import {
   isMissingSchemaError,
   MIGRATION_REQUIRED_MESSAGE,
 } from "@/lib/auth";
+import { checkAuthRateLimit, rateLimitResponse } from "@/server/services/rate-limit";
+import { writeAuditLog } from "@/server/services/audit";
 
 const schema = z.object({
   token: z.string().trim().min(1, "Token wajib diisi"),
@@ -28,6 +30,14 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+
+  const limited = await checkAuthRateLimit({
+    bucket: "reset-password",
+    req,
+    limit: 10,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!limited.allowed) return rateLimitResponse(limited);
 
   const { token, password } = parsed.data;
   const tokenHash = hashToken(token);
@@ -70,6 +80,13 @@ export async function POST(req: Request) {
 
     // Semua sesi lama dicabut; user harus masuk lagi dengan kata sandi baru.
     await revokeAllSessions(row.userId);
+    await writeAuditLog({
+      userId: row.userId,
+      action: "auth.password_reset",
+      entity: "user",
+      entityId: row.userId,
+      req,
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

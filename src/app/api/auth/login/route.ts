@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { createSession, verifyPassword } from "@/lib/auth";
+import { checkAuthRateLimit, rateLimitResponse } from "@/server/services/rate-limit";
+import { writeAuditLog } from "@/server/services/audit";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Email tidak valid").toLowerCase(),
@@ -22,6 +24,14 @@ export async function POST(req: Request) {
     }
 
     const { email, password } = parsed.data;
+    const limited = await checkAuthRateLimit({
+      bucket: "login",
+      req,
+      identifier: email,
+      limit: 10,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!limited.allowed) return rateLimitResponse(limited);
     const rows = await db
       .select({
         id: users.id,
@@ -35,6 +45,12 @@ export async function POST(req: Request) {
       .where(eq(users.email, email))
       .limit(1);
 
+    if (rows.length > 0 && !rows[0].passwordHash) {
+      return NextResponse.json(
+        { error: "Akun ini masuk lewat Google dan belum punya kata sandi. Gunakan tombol Masuk dengan Google, atau atur kata sandi lewat Lupa kata sandi." },
+        { status: 401 }
+      );
+    }
     if (rows.length === 0 || !verifyPassword(password, rows[0].passwordHash)) {
       return NextResponse.json(
         { error: "Email atau kata sandi salah." },
@@ -44,6 +60,13 @@ export async function POST(req: Request) {
 
     const u = rows[0];
     await createSession(u.id);
+    await writeAuditLog({
+      userId: u.id,
+      action: "auth.login",
+      entity: "user",
+      entityId: u.id,
+      req,
+    });
 
     return NextResponse.json({
       user: {
