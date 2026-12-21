@@ -486,7 +486,7 @@ export default function InvestmentsPage() {
           portfolios={data?.portfolios ?? []}
         />
 
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Holdings Table */}
           <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-8 dark:md:border dark:md:border-line">
             <h2 className="mb-4 text-lg font-semibold">Kepemilikan Aset</h2>
@@ -495,7 +495,7 @@ export default function InvestmentsPage() {
                 Belum ada kepemilikan aset. Tambahkan aset (mis. BBCA, RDPT, Emas, BTC) lalu catat transaksi beli.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="max-w-full overflow-x-auto">
                 <table className="w-full min-w-[600px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-line text-caption text-text-2">
@@ -610,7 +610,7 @@ export default function InvestmentsPage() {
               </p>
             ) : (
               <>
-                <div className="h-52 w-full">
+                <div className="h-52 w-full min-w-0 overflow-hidden">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
@@ -670,7 +670,7 @@ export default function InvestmentsPage() {
               berkala agar riwayatnya terisi.
             </p>
           ) : (
-            <div className="h-64 w-full">
+            <div className="h-64 w-full min-w-0 overflow-hidden">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={valueSeries}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -706,7 +706,7 @@ export default function InvestmentsPage() {
         </section>
 
         {/* Kelola portofolio & katalog aset */}
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card dark:md:border dark:md:border-line">
             <h2 className="mb-3 text-lg font-semibold">Portofolio</h2>
             {!data || data.portfolios.length === 0 ? (
