@@ -5,6 +5,7 @@ import { CheckCircle2, Plus, Receipt, Trash2 } from "lucide-react";
 import { Money } from "@/components/money";
 import { formatDateID } from "@/lib/format";
 import { useApp } from "@/components/providers";
+import { DateField } from "@/components/date-field";
 
 type Bill = {
   id: string;
@@ -187,11 +188,11 @@ export default function BillsPage() {
               <span className="mb-1 block text-label text-text-2">
                 Tanggal jatuh tempo{dueDate ? ` — ${formatDateID(dueDate)}` : ""}
               </span>
-              <input
-                type="date"
+              <DateField
                 value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="h-12 w-full rounded-tile border border-line bg-surface-2 px-4 text-base"
+                onChange={setDueDate}
+                ariaLabel="Tanggal jatuh tempo"
+                className="h-12 rounded-tile border border-line bg-surface-2 px-4 text-base"
               />
             </label>
             <label className="block">

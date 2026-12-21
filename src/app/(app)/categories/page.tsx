@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Plus, Trash2, Pencil, X } from "lucide-react";
+import { Plus, Archive, Pencil, X } from "lucide-react";
 import { CategoryIcon } from "@/components/category-icon";
 import { CATEGORY_PALETTE } from "@/lib/format";
 
@@ -26,6 +26,7 @@ const ICON_OPTIONS = [
 
 export default function CategoriesPage() {
   const [cats, setCats] = useState<Cat[]>([]);
+  const [loading, setLoading] = useState(true);
   const [type, setType] = useState<"expense" | "income">("expense");
   const [name, setName] = useState("");
   const [icon, setIcon] = useState("Tag");
@@ -40,10 +41,14 @@ export default function CategoriesPage() {
   const [editError, setEditError] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/categories");
-    if (res.ok) {
-      const data = await res.json();
-      setCats(data.categories ?? []);
+    try {
+      const res = await fetch("/api/categories");
+      if (res.ok) {
+        const data = await res.json();
+        setCats(data.categories ?? []);
+      }
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -134,7 +139,16 @@ export default function CategoriesPage() {
 
       <div className="relative -mt-6 grid gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
         <section className="grid content-start grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-8">
-          {filtered.length === 0 && (
+          {loading &&
+            [1, 2, 3, 4, 5, 6].map((i) => (
+              <div
+                key={i}
+                aria-hidden="true"
+                className="h-[72px] animate-pulse rounded-tile bg-surface-2"
+              />
+            ))}
+          {loading && <span className="sr-only">Memuat kategori…</span>}
+          {!loading && filtered.length === 0 && (
             <p className="col-span-full rounded-tile bg-surface-2 p-8 text-center text-sm text-text-2">
               Belum ada kategori {type === "expense" ? "pengeluaran" : "pemasukan"}.
               Tambahkan lewat formulir di samping.
@@ -171,7 +185,7 @@ export default function CategoriesPage() {
                   title="Arsipkan kategori"
                   className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
                 >
-                  <Trash2 className="size-3.5" />
+                  <Archive className="size-3.5" />
                 </button>
               </div>
             </div>
