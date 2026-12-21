@@ -237,7 +237,7 @@ export default function AssetDetailPage({
 
         {data && asset && (
           <>
-            <div className="grid gap-6 lg:grid-cols-12">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
               <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-7 dark:md:border dark:md:border-line">
                 <h2 className="mb-1 text-lg font-semibold">Grafik Harga</h2>
                 <p className="mb-4 text-caption text-text-2">
@@ -250,7 +250,7 @@ export default function AssetDetailPage({
                     muncul setelah harga tercatat pada minimal dua tanggal.
                   </p>
                 ) : (
-                  <div className="h-64 w-full">
+                  <div className="h-64 w-full min-w-0 overflow-hidden">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={data.priceHistory}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} />
