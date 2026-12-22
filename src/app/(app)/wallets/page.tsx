@@ -320,18 +320,18 @@ export default function WalletsPage() {
                   >
                     <div className="pointer-events-none absolute -right-8 -bottom-8 size-32 rounded-full bg-ember-500/20 blur-2xl" />
                     <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <span className="grid size-9 place-items-center rounded-full bg-white/10">
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white/10">
                           <Icon className="size-4" />
                         </span>
                         <div>
-                          <p className="text-sm font-semibold">{w.name}</p>
+                          <p className="truncate text-sm font-semibold" title={w.name}>{w.name}</p>
                           <p className="text-[11px] text-white/60">
                             {TYPE_LABELS[w.type]} {!w.includeInTotal && "· Dikecualikan"}
                           </p>
                         </div>
                       </div>
-                      <div className="flex gap-1">
+                      <div className="flex shrink-0 gap-1">
                         <button
                           type="button"
                           onClick={() => {
@@ -418,7 +418,7 @@ export default function WalletsPage() {
               {archivedWallets.map((w) => (
                 <li key={w.id} className="flex items-center justify-between gap-3 py-3.5">
                   <div>
-                    <p className="text-sm font-semibold">{w.name}</p>
+                    <p className="truncate text-sm font-semibold" title={w.name}>{w.name}</p>
                     <p className="text-caption text-text-2">
                       {TYPE_LABELS[w.type]} · saldo <Money value={w.balance} className="text-text" />
                     </p>

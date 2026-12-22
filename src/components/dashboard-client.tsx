@@ -561,7 +561,7 @@ export function DashboardClient({
               Belum ada kategori {heroTab === "expense" ? "pengeluaran" : "pemasukan"}.
             </p>
           ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          <div className="grid auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {activeCategories.map((cat) => {
               const up = cat.deltaPct >= 0;
               // DESIGN.md 2.3: For expenses, up = negative (red), down = positive (green). Opposite for income.
@@ -570,10 +570,10 @@ export function DashboardClient({
                 <Link
                   key={cat.id}
                   href={`/transactions?categoryId=${cat.id}`}
-                  className="flex min-h-28 flex-col justify-between rounded-tile bg-surface-2 p-4 transition hover:bg-ember-50 dark:hover:bg-white/10"
+                  className="flex h-full min-h-28 flex-col justify-between rounded-tile bg-surface-2 p-4 transition hover:bg-ember-50 dark:hover:bg-white/10"
                 >
                   <div className="flex items-start justify-between gap-2 text-label text-text-2">
-                    <span className="line-clamp-2 font-medium">{cat.name}</span>
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words font-medium leading-snug" title={cat.name}>{cat.name}</span>
                     <CategoryIcon
                       name={cat.icon}
                       className="size-4.5 shrink-0 text-text-2"

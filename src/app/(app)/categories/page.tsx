@@ -209,13 +209,13 @@ export default function CategoriesPage() {
       </section>
 
       <div className="relative -mt-6 grid grid-cols-1 gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
-        <section className="grid content-start grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-8">
+        <section className="grid auto-rows-fr content-start grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-8">
           {loading &&
             [1, 2, 3, 4, 5, 6].map((i) => (
               <div
                 key={i}
                 aria-hidden="true"
-                className="h-[72px] animate-pulse rounded-tile bg-surface-2"
+                className="h-full min-h-[132px] animate-pulse rounded-tile bg-surface-2"
               />
             ))}
           {loading && <span className="sr-only">Memuat kategori…</span>}
@@ -228,22 +228,20 @@ export default function CategoriesPage() {
           {filtered.map((c) => (
             <div
               key={c.id}
-              className={`flex items-center justify-between rounded-tile bg-surface-2 p-4 md:bg-surface md:shadow-card dark:md:border dark:md:border-line ${c.parentId ? "ml-6 border-l-2 border-l-accent/40" : ""}`}
+              className={`flex h-full min-h-[132px] flex-col gap-2.5 rounded-tile bg-surface-2 p-4 md:bg-surface md:shadow-card dark:md:border dark:md:border-line ${c.parentId ? "ml-4 border-l-2 border-l-accent/40 sm:ml-6" : ""}`}
             >
-              <div className="flex items-center gap-3">
-                <span
-                  className="grid size-10 place-items-center rounded-full bg-surface md:bg-surface-2"
+              <span
+                  className="grid size-10 shrink-0 place-items-center rounded-full bg-surface md:bg-surface-2"
                   style={{ color: c.color }}
                 >
-                  <CategoryIcon name={c.icon} className="size-4.5" />
+                  <CategoryIcon name={c.icon} className="size-4.5 shrink-0" />
                 </span>
-                <span className="text-sm font-medium">{c.name}</span>
-              </div>
-              <div className="flex shrink-0 gap-1">
-                <button type="button" onClick={() => moveCat(c, -1)} aria-label={`Naikkan urutan ${c.name}`} title="Naikkan urutan" className="grid size-8 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text">
+              <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-snug" title={c.name}>{c.name}</span>
+              <div className="mt-auto flex shrink-0 justify-end gap-0.5 pt-1">
+                <button type="button" onClick={() => moveCat(c, -1)} aria-label={`Naikkan urutan ${c.name}`} title="Naikkan urutan" className="grid size-7 shrink-0 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text">
                   <ChevronUp className="size-3.5" />
                 </button>
-                <button type="button" onClick={() => moveCat(c, 1)} aria-label={`Turunkan urutan ${c.name}`} title="Turunkan urutan" className="grid size-8 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text">
+                <button type="button" onClick={() => moveCat(c, 1)} aria-label={`Turunkan urutan ${c.name}`} title="Turunkan urutan" className="grid size-7 shrink-0 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text">
                   <ChevronDown className="size-3.5" />
                 </button>
                 <button
@@ -251,7 +249,7 @@ export default function CategoriesPage() {
                   onClick={() => openEdit(c)}
                   aria-label={`Edit kategori ${c.name}`}
                   title="Edit kategori"
-                  className="grid size-8 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text"
+                  className="grid size-7 shrink-0 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text"
                 >
                   <Pencil className="size-3.5" />
                 </button>
@@ -260,7 +258,7 @@ export default function CategoriesPage() {
                   onClick={() => removeCat(c.id)}
                   aria-label={`Arsipkan kategori ${c.name}`}
                   title="Arsipkan kategori"
-                  className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
+                  className="grid size-7 shrink-0 place-items-center rounded-full text-text-2 hover:text-negative"
                 >
                   <Archive className="size-3.5" />
                 </button>
@@ -343,14 +341,14 @@ export default function CategoriesPage() {
           <ul className="divide-y divide-line">
             {archivedCats.map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-3 py-3">
-                <span className="flex items-center gap-3 text-sm">
-                  <span className="grid size-9 place-items-center rounded-full bg-surface-2" style={{ color: c.color }}>
+                <span className="flex min-w-0 items-center gap-3 text-sm">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2" style={{ color: c.color }}>
                     <CategoryIcon name={c.icon} className="size-4" />
                   </span>
                   {c.name}
                   <span className="text-caption text-text-2">{c.type === "expense" ? "Pengeluaran" : "Pemasukan"}</span>
                 </span>
-                <button type="button" onClick={() => restoreCat(c.id)} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-xs font-semibold text-text">
+                <button type="button" onClick={() => restoreCat(c.id)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-xs font-semibold text-text">
                   <ArchiveRestore className="size-3.5" /> Pulihkan
                 </button>
               </li>
