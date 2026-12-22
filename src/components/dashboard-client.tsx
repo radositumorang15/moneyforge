@@ -381,18 +381,18 @@ export function DashboardClient({
           </button>
         </div>
         {/* Pemasukan vs pengeluaran periode ini (keduanya tampil) */}
-        <div className="mt-4 grid grid-cols-3 gap-2.5">
-          <div className="glass rounded-tile p-3">
-            <p className="text-caption text-white/75">Pemasukan</p>
-            <Money value={data.currentMonth.income} currency={currency} className="mt-0.5 block text-sm font-semibold" />
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="glass min-w-0 rounded-tile p-3">
+            <p className="truncate text-caption text-white/75">Pemasukan</p>
+            <Money value={data.currentMonth.income} currency={currency} className="mt-0.5 block truncate text-sm font-semibold sm:text-base" />
           </div>
-          <div className="glass rounded-tile p-3">
-            <p className="text-caption text-white/75">Pengeluaran</p>
-            <Money value={data.currentMonth.expense} currency={currency} className="mt-0.5 block text-sm font-semibold" />
+          <div className="glass min-w-0 rounded-tile p-3">
+            <p className="truncate text-caption text-white/75">Pengeluaran</p>
+            <Money value={data.currentMonth.expense} currency={currency} className="mt-0.5 block truncate text-sm font-semibold sm:text-base" />
           </div>
-          <div className="glass rounded-tile p-3">
-            <p className="text-caption text-white/75">Selisih</p>
-            <Money value={data.currentMonth.net} currency={currency} showPlus className="mt-0.5 block text-sm font-semibold" />
+          <div className="glass col-span-2 min-w-0 rounded-tile p-3 sm:col-span-1">
+            <p className="truncate text-caption text-white/75">Selisih</p>
+            <Money value={data.currentMonth.net} currency={currency} showPlus className="mt-0.5 block truncate text-sm font-semibold sm:text-base" />
           </div>
         </div>
       </section>
@@ -432,7 +432,7 @@ export function DashboardClient({
         </Link>
 
         {/* Recent Transactions Sheet/Card */}
-        <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card dark:md:border dark:md:border-line">
+        <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card dark:md:border dark:md:border-line dark:md:shadow-none">
           <header className="mb-3 flex items-center justify-between">
             <h2 className="text-lg font-semibold tracking-[-0.01em]">
               Transaksi Terakhir
@@ -545,7 +545,7 @@ export function DashboardClient({
       {/* CATEGORIES TILES + BUDGETS (Bottom-left on desktop, middle on mobile) */}
       <div className="space-y-5 bg-surface px-4 pb-32 md:bg-transparent md:px-0 md:pb-6 lg:col-span-8">
         {/* Categories Grid (exact match to DESIGN.md 8.7 & screenshot) */}
-        <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card dark:md:border dark:md:border-line">
+        <section className="@container md:rounded-card md:bg-surface md:p-6 md:shadow-card dark:md:border dark:md:border-line dark:md:shadow-none">
           <header className="mb-4 flex items-center justify-between">
             <h2 className="text-xl font-semibold tracking-[-0.01em]">Kategori</h2>
             <Link
@@ -608,7 +608,7 @@ export function DashboardClient({
 
         {/* Sisa Anggaran: selalu tampil; empty state + CTA bila belum ada */}
         {data.budgets.length === 0 ? (
-          <section className="rounded-card bg-surface p-5 shadow-card dark:border dark:border-line">
+          <section className="rounded-card bg-surface p-5 shadow-card dark:border dark:border-line dark:shadow-none">
             <header className="mb-2 flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-lg font-semibold">
                 <Target className="size-4.5 text-accent" />

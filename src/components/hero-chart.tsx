@@ -116,7 +116,7 @@ export function HeroChart({
       {/* SVG Area + Line */}
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="mt-10 h-40 w-full overflow-visible sm:h-48 lg:h-56"
+        className="mt-10 h-40 w-full overflow-visible short:h-[140px] sm:h-48 lg:h-56"
         preserveAspectRatio="none"
       >
         <defs>

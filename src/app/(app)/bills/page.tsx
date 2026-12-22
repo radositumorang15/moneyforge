@@ -168,7 +168,7 @@ export default function BillsPage() {
       </section>
 
       <div className="relative -mt-6 grid grid-cols-1 gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
-        <section className="space-y-3 md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-8 dark:md:border dark:md:border-line">
+        <section className="space-y-3 md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-8 dark:md:border dark:md:border-line dark:md:shadow-none">
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <Receipt className="size-5 text-accent" /> Daftar Tagihan
           </h2>
@@ -184,8 +184,8 @@ export default function BillsPage() {
           ) : (
             <ul className="divide-y divide-line">
               {bills.map((b) => (
-                <li key={b.id} className="flex items-center justify-between gap-3 py-3.5">
-                  <div>
+                <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                  <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 font-semibold">
                       {b.name}
                       {b.overdue && (
@@ -224,9 +224,9 @@ export default function BillsPage() {
                       type="button"
                       aria-label={`Hapus tagihan ${b.name}`}
                       onClick={() => deleteBill(b.id)}
-                      className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
+                      className="grid size-10 place-items-center rounded-full text-text-2 hover:bg-negative/10 hover:text-negative sm:size-8"
                     >
-                      <Trash2 className="size-3.5" />
+                      <Trash2 className="size-4 sm:size-3.5" />
                     </button>
                   </div>
                 </li>

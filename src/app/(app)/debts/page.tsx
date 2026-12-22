@@ -201,7 +201,7 @@ export default function DebtsPage() {
       </section>
 
       <div className="relative -mt-6 grid grid-cols-1 gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
-        <section className="space-y-3 md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-8 dark:md:border dark:md:border-line">
+        <section className="space-y-3 md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-8 dark:md:border dark:md:border-line dark:md:shadow-none">
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             <Scale className="size-5 text-accent" /> Daftar Catatan
           </h2>
@@ -215,8 +215,8 @@ export default function DebtsPage() {
                 const pct = Math.min(100, (d.paidAmount / d.principal) * 100);
                 return (
                   <div key={d.id} className="rounded-tile bg-surface-2 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
                         <span
                           className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                             d.direction === "debt"
@@ -251,9 +251,9 @@ export default function DebtsPage() {
                           type="button"
                           aria-label={`Hapus catatan ${d.counterparty}`}
                           onClick={() => deleteDebt(d.id)}
-                          className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
+                          className="grid size-10 place-items-center rounded-full text-text-2 hover:bg-negative/10 hover:text-negative sm:size-8"
                         >
-                          <Trash2 className="size-3.5" />
+                          <Trash2 className="size-4 sm:size-3.5" />
                         </button>
                       </div>
                     </div>

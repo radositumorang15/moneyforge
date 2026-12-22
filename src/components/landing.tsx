@@ -131,7 +131,7 @@ export function Landing() {
           {FEATURES.map((f) => (
             <div
               key={f.title}
-              className="rounded-card border border-line bg-surface p-6 shadow-card"
+              className="rounded-card border border-line bg-surface p-6 shadow-card dark:shadow-none"
             >
               <span className="grid size-11 place-items-center rounded-2xl bg-ember-500/10 text-accent">
                 <f.icon className="size-5" />

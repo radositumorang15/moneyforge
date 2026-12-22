@@ -446,18 +446,18 @@ export default function InvestmentsPage() {
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-3 gap-2.5 sm:max-w-xl">
-          <div className="glass rounded-tile p-3">
-            <p className="text-[11px] text-white/75">Untung/Rugi Belum Terealisasi</p>
-            <Money value={sum?.totalUnrealizedPL ?? 0} showPlus className="mt-1 block text-sm sm:text-base" />
+        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:max-w-xl sm:grid-cols-3">
+          <div className="glass min-w-0 rounded-tile p-3">
+            <p className="truncate text-[11px] text-white/75">Untung/Rugi Belum Terealisasi</p>
+            <Money value={sum?.totalUnrealizedPL ?? 0} showPlus className="mt-1 block truncate text-sm sm:text-base" />
           </div>
-          <div className="glass rounded-tile p-3">
-            <p className="text-[11px] text-white/75">Untung/Rugi Terealisasi</p>
-            <Money value={sum?.totalRealizedPL ?? 0} showPlus className="mt-1 block text-sm sm:text-base" />
+          <div className="glass min-w-0 rounded-tile p-3">
+            <p className="truncate text-[11px] text-white/75">Untung/Rugi Terealisasi</p>
+            <Money value={sum?.totalRealizedPL ?? 0} showPlus className="mt-1 block truncate text-sm sm:text-base" />
           </div>
-          <div className="glass rounded-tile p-3">
-            <p className="text-[11px] text-white/75">Dividen / Kupon</p>
-            <Money value={sum?.totalDividends ?? 0} className="mt-1 block text-sm sm:text-base" />
+          <div className="glass col-span-2 min-w-0 rounded-tile p-3 sm:col-span-1">
+            <p className="truncate text-[11px] text-white/75">Dividen / Kupon</p>
+            <Money value={sum?.totalDividends ?? 0} className="mt-1 block truncate text-sm sm:text-base" />
           </div>
         </div>
       </section>
@@ -487,16 +487,77 @@ export default function InvestmentsPage() {
         />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Holdings Table */}
-          <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-8 dark:md:border dark:md:border-line">
+          {/* Holdings: Daftar kartu pada < 640px, tabel pada >= 640px (sesuai DESIGN.md 9.5) */}
+          <section className="@container md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-8 dark:md:border dark:md:border-line dark:md:shadow-none">
             <h2 className="mb-4 text-lg font-semibold">Kepemilikan Aset</h2>
             {!data || data.positions.length === 0 ? (
               <div className="rounded-tile bg-surface-2 p-8 text-center text-sm text-text-2">
                 Belum ada kepemilikan aset. Tambahkan aset (mis. BBCA, RDPT, Emas, BTC) lalu catat transaksi beli.
               </div>
             ) : (
-              <div className="max-w-full overflow-x-auto">
-                <table className="w-full min-w-[600px] text-left text-sm">
+              <>
+                {/* Mobile (< 640px): Daftar kartu */}
+                <div className="space-y-3 sm:hidden">
+                  {data.positions.map((p) => (
+                    <div
+                      key={`${p.portfolioId}-${p.assetId}-card`}
+                      className="rounded-tile bg-surface-2 p-4"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/investments/${p.assetId}`}
+                            className="text-base font-semibold text-accent hover:underline"
+                          >
+                            {p.symbol}
+                          </Link>
+                          <p className="truncate text-caption text-text-2">
+                            {p.name} · {ASSET_TYPE_LABELS[p.type] ?? p.type}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <Money value={p.marketValue} currency={baseCurrency} className="text-base" />
+                          <p
+                            className={`text-caption font-semibold ${
+                              p.unrealizedPL >= 0 ? "text-positive" : "text-negative"
+                            }`}
+                          >
+                            {p.unrealizedPL >= 0 ? "↗" : "↘"} {formatPercentID(p.unrealizedPLPct)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3 text-caption">
+                        <div className="min-w-0">
+                          <p className="text-text-2">Unit &amp; Rata-rata</p>
+                          <p className="mt-0.5 truncate font-medium tabular">
+                            {p.units.toLocaleString("id-ID", { maximumFractionDigits: 4 })} @{" "}
+                            <Money value={p.avgCost} currency={baseCurrency} className="text-caption font-medium" />
+                          </p>
+                        </div>
+                        <div className="min-w-0 text-right">
+                          <p className="text-text-2">Harga Kini</p>
+                          <button
+                            type="button"
+                            onClick={() => openUpdatePrice(p)}
+                            className="mt-0.5 inline-flex min-h-8 items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-xs font-medium hover:bg-ember-100 hover:text-ember-700"
+                          >
+                            <Money value={p.lastPrice} currency={p.currency} className="text-xs" />
+                            <RefreshCw className="size-3" />
+                          </button>
+                        </div>
+                      </div>
+                      {p.priceStale && (
+                        <span className="mt-2 inline-block rounded-full bg-negative/10 px-2.5 py-0.5 text-[11px] font-semibold text-negative">
+                          Harga usang
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Tablet & Desktop (>= 640px): Tabel */}
+                <div className="hidden max-w-full overflow-x-auto sm:block">
+                  <table className="w-full min-w-[640px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-line text-caption text-text-2">
                       <th className="pb-2.5 font-medium">Aset</th>
@@ -574,11 +635,12 @@ export default function InvestmentsPage() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </section>
 
           {/* Allocation Donut */}
-          <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-4 dark:md:border dark:md:border-line">
+          <section className="md:rounded-card md:bg-surface md:p-6 md:shadow-card lg:col-span-4 dark:md:border dark:md:border-line dark:md:shadow-none">
             <h2 className="mb-3 text-lg font-semibold">Alokasi Aset</h2>
             <div className="mb-3 flex gap-1.5" role="tablist" aria-label="Jenis alokasi">
               {(

@@ -316,17 +316,17 @@ export default function WalletsPage() {
                 return (
                   <div
                     key={w.id}
-                    className="relative overflow-hidden rounded-card bg-gradient-to-br from-[#1C1C1F] via-[#0A0A0A] to-[#161618] p-5 text-white shadow-card"
+                    className="@container relative overflow-hidden rounded-card bg-gradient-to-br from-[#1C1C1F] via-[#0A0A0A] to-[#161618] p-5 text-white shadow-card dark:ring-1 dark:ring-white/10 dark:shadow-none"
                   >
                     <div className="pointer-events-none absolute -right-8 -bottom-8 size-32 rounded-full bg-ember-500/20 blur-2xl" />
-                    <div className="flex items-start justify-between">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 flex-1 items-center gap-2.5">
                         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white/10">
                           <Icon className="size-4" />
                         </span>
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold" title={w.name}>{w.name}</p>
-                          <p className="text-[11px] text-white/60">
+                          <p className="truncate text-[11px] text-white/60">
                             {TYPE_LABELS[w.type]} {!w.includeInTotal && "· Dikecualikan"}
                           </p>
                         </div>
@@ -341,27 +341,27 @@ export default function WalletsPage() {
                           }}
                           title="Rekonsiliasi saldo"
                           aria-label={`Rekonsiliasi saldo ${w.name}`}
-                          className="grid size-8 place-items-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
+                          className="grid size-10 place-items-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 sm:size-8"
                         >
-                          <RefreshCw className="size-3.5" />
+                          <RefreshCw className="size-4 sm:size-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => openEdit(w)}
                           title="Edit dompet"
                           aria-label={`Edit dompet ${w.name}`}
-                          className="grid size-8 place-items-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
+                          className="grid size-10 place-items-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 sm:size-8"
                         >
-                          <Pencil className="size-3.5" />
+                          <Pencil className="size-4 sm:size-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => archiveWallet(w)}
                           title="Arsipkan dompet"
                           aria-label={`Arsipkan dompet ${w.name}`}
-                          className="grid size-8 place-items-center rounded-full bg-white/10 text-white/80 hover:bg-negative/80"
+                          className="grid size-10 place-items-center rounded-full bg-white/10 text-white/80 hover:bg-negative/80 sm:size-8"
                         >
-                          <Archive className="size-3.5" />
+                          <Archive className="size-4 sm:size-3.5" />
                         </button>
                       </div>
                     </div>

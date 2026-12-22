@@ -70,9 +70,9 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-dvh bg-page text-text md:grid md:grid-cols-[76px_minmax(0,1fr)] lg:grid-cols-[248px_minmax(0,1fr)] 2xl:grid-cols-[264px_minmax(0,1fr)]">
-      {/* Desktop & Tablet Sidebar */}
-      <aside className="sticky top-0 hidden h-dvh flex-col justify-between border-r border-line bg-surface px-3 py-5 md:flex lg:px-4">
+    <div className="min-h-dvh bg-page text-text short:grid short:grid-cols-[76px_minmax(0,1fr)] md:grid md:grid-cols-[76px_minmax(0,1fr)] lg:grid-cols-[248px_minmax(0,1fr)] 2xl:grid-cols-[264px_minmax(0,1fr)]">
+      {/* Desktop & Tablet Sidebar (juga tampil sebagai rel ikon di ponsel landscape short:) */}
+      <aside className="sticky top-0 hidden h-dvh flex-col justify-between border-r border-line bg-surface px-3 py-5 short:flex md:flex lg:px-4">
         <div className="space-y-6 overflow-y-auto">
           {/* Brand */}
           <Link
@@ -204,7 +204,7 @@ export function AppShell({
         type="button"
         onClick={() => openQuickAdd("expense")}
         aria-label={t("addTransaction")}
-        className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+8.75rem)] z-40 grid size-14 place-items-center rounded-full bg-ink text-on-ink shadow-float transition active:scale-95 md:hidden dark:bg-white dark:text-ink"
+        className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+8.75rem)] z-40 grid size-14 place-items-center rounded-full bg-ink text-on-ink shadow-float transition active:scale-95 short:hidden md:hidden dark:bg-white dark:text-ink"
       >
         <Plus className="size-6" strokeWidth={2.25} />
       </button>
@@ -212,7 +212,7 @@ export function AppShell({
       {/* Mobile Floating Bottom Navigation. Dinaikkan 3rem dari bawah agar tidak tertutup badge "Powered by Netlify" (disisipkan Netlify, tidak bisa dihapus dari kode) di pojok kanan bawah. */}
       <nav
         aria-label={t("mainMenu")}
-        className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+3.75rem)] z-40 mx-auto flex h-16 max-w-md items-center justify-between rounded-full bg-neutral-100/90 px-2 shadow-float backdrop-blur-xl md:hidden dark:bg-neutral-900/90 dark:ring-1 dark:ring-white/10"
+        className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+3.75rem)] z-40 mx-auto flex h-16 max-w-md items-center justify-between rounded-full bg-neutral-100/90 px-2 shadow-float backdrop-blur-xl short:hidden md:hidden dark:bg-neutral-900/90 dark:ring-1 dark:ring-white/10"
       >
         {MAIN_NAV.map((item) => {
           const Icon = item.icon;

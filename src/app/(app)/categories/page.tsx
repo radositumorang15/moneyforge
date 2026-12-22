@@ -209,7 +209,7 @@ export default function CategoriesPage() {
       </section>
 
       <div className="relative -mt-6 grid grid-cols-1 gap-6 rounded-t-sheet bg-surface px-4 pt-6 pb-32 shadow-sheet md:mt-0 md:rounded-none md:bg-transparent md:p-0 md:shadow-none lg:grid-cols-12">
-        <section className="grid auto-rows-fr content-start grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-8">
+        <section className="@container grid auto-rows-fr content-start grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-8 xl:grid-cols-4">
           {loading &&
             [1, 2, 3, 4, 5, 6].map((i) => (
               <div
@@ -228,37 +228,44 @@ export default function CategoriesPage() {
           {filtered.map((c) => (
             <div
               key={c.id}
-              className={`flex h-full min-h-[132px] flex-col gap-2.5 rounded-tile bg-surface-2 p-4 md:bg-surface md:shadow-card dark:md:border dark:md:border-line ${c.parentId ? "ml-4 border-l-2 border-l-accent/40 sm:ml-6" : ""}`}
+              className={`flex h-full min-h-[132px] min-w-0 flex-col gap-2.5 rounded-tile bg-surface-2 p-4 md:bg-surface md:shadow-card dark:md:border dark:md:border-line dark:md:shadow-none ${c.parentId ? "ring-1 ring-accent/35" : ""}`}
             >
-              <span
+              <div className="flex items-start justify-between gap-2">
+                <span
                   className="grid size-10 shrink-0 place-items-center rounded-full bg-surface md:bg-surface-2"
                   style={{ color: c.color }}
                 >
                   <CategoryIcon name={c.icon} className="size-4.5 shrink-0" />
                 </span>
+                {c.parentId && (
+                  <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                    Sub
+                  </span>
+                )}
+              </div>
               <span className="line-clamp-2 min-w-0 break-words text-sm font-medium leading-snug" title={c.name}>{c.name}</span>
-              <div className="mt-auto flex shrink-0 justify-end gap-0.5 pt-1">
-                <button type="button" onClick={() => moveCat(c, -1)} aria-label={`Naikkan urutan ${c.name}`} title="Naikkan urutan" className="grid size-7 shrink-0 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text">
-                  <ChevronUp className="size-3.5" />
+              <div className="mt-auto flex shrink-0 flex-wrap justify-end gap-0.5 pt-1">
+                <button type="button" onClick={() => moveCat(c, -1)} aria-label={`Naikkan urutan ${c.name}`} title="Naikkan urutan" className="grid size-10 shrink-0 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text sm:size-8">
+                  <ChevronUp className="size-4 sm:size-3.5" />
                 </button>
-                <button type="button" onClick={() => moveCat(c, 1)} aria-label={`Turunkan urutan ${c.name}`} title="Turunkan urutan" className="grid size-7 shrink-0 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text">
-                  <ChevronDown className="size-3.5" />
+                <button type="button" onClick={() => moveCat(c, 1)} aria-label={`Turunkan urutan ${c.name}`} title="Turunkan urutan" className="grid size-10 shrink-0 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text sm:size-8">
+                  <ChevronDown className="size-4 sm:size-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => openEdit(c)}
                   aria-label={`Edit kategori ${c.name}`}
                   title="Edit kategori"
-                  className="grid size-7 shrink-0 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text"
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text sm:size-8"
                 >
-                  <Pencil className="size-3.5" />
+                  <Pencil className="size-4 sm:size-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => removeCat(c.id)}
                   aria-label={`Arsipkan kategori ${c.name}`}
                   title="Arsipkan kategori"
-                  className="grid size-7 shrink-0 place-items-center rounded-full text-text-2 hover:text-negative"
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-text-2 hover:bg-negative/10 hover:text-negative sm:size-8"
                 >
                   <Archive className="size-3.5" />
                 </button>

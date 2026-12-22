@@ -221,12 +221,12 @@ export default function NotesPage() {
               {visibleNotes.map((n) => (
                 <article
                   key={n.id}
-                  className="rounded-card bg-surface-2 p-5 md:bg-surface md:shadow-card dark:md:border dark:md:border-line"
+                  className="min-w-0 rounded-card bg-surface-2 p-5 md:bg-surface md:shadow-card dark:md:border dark:md:border-line dark:md:shadow-none"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <p className="text-caption text-text-2">{formatDateID(n.noteDate)}</p>
-                      <h3 className="mt-0.5 font-semibold">{n.title}</h3>
+                      <h3 className="mt-0.5 break-words font-semibold">{n.title}</h3>
                     </div>
                     <div className="flex shrink-0 gap-1">
                       <button
@@ -235,29 +235,29 @@ export default function NotesPage() {
                         aria-label={n.pinned ? `Lepas sematan catatan ${n.title}` : `Sematkan catatan ${n.title}`}
                         aria-pressed={Boolean(n.pinned)}
                         title={n.pinned ? "Lepas sematan" : "Sematkan di atas"}
-                        className={`grid size-8 place-items-center rounded-full hover:bg-surface-2 ${
+                        className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 sm:size-8 ${
                           n.pinned ? "text-accent" : "text-text-2 hover:text-text"
                         }`}
                       >
-                        {n.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+                        {n.pinned ? <PinOff className="size-4 sm:size-3.5" /> : <Pin className="size-4 sm:size-3.5" />}
                       </button>
                       <button
                         type="button"
                         onClick={() => openEdit(n)}
                         aria-label={`Edit catatan ${n.title}`}
                         title="Edit catatan"
-                        className="grid size-8 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text"
+                        className="grid size-10 place-items-center rounded-full text-text-2 hover:bg-surface-2 hover:text-text sm:size-8"
                       >
-                        <Pencil className="size-3.5" />
+                        <Pencil className="size-4 sm:size-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => deleteNote(n.id)}
                         aria-label={`Hapus catatan ${n.title}`}
                         title="Hapus catatan"
-                        className="grid size-8 place-items-center rounded-full text-text-2 hover:text-negative"
+                        className="grid size-10 place-items-center rounded-full text-text-2 hover:bg-negative/10 hover:text-negative sm:size-8"
                       >
-                        <Trash2 className="size-3.5" />
+                        <Trash2 className="size-4 sm:size-3.5" />
                       </button>
                     </div>
                   </div>
