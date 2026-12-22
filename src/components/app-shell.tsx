@@ -191,7 +191,7 @@ export function AppShell({
       </aside>
 
       {/* Main Content */}
-      <main className="mx-auto w-full min-w-0 max-w-[1440px] pb-[calc(env(safe-area-inset-bottom)+11rem)] 3xl:max-w-[1600px] md:px-6 md:py-6 lg:px-8 2xl:px-10">
+      <main className="mx-auto w-full min-w-0 max-w-[1440px] pb-[calc(env(safe-area-inset-bottom)+6.5rem)] 3xl:max-w-[1600px] md:px-6 md:py-6 lg:px-8 2xl:px-10">
         <div className="px-4 pt-4 md:px-0 md:pt-0">
           <VerifyEmailBanner />
           <OfflineStatus />
@@ -204,15 +204,15 @@ export function AppShell({
         type="button"
         onClick={() => openQuickAdd("expense")}
         aria-label={t("addTransaction")}
-        className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+8.75rem)] z-40 grid size-14 place-items-center rounded-full bg-ink text-on-ink shadow-float transition active:scale-95 short:hidden md:hidden dark:bg-white dark:text-ink"
+        className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-40 grid size-14 place-items-center rounded-full bg-ink text-on-ink shadow-float transition active:scale-95 short:hidden md:hidden dark:bg-white dark:text-ink"
       >
         <Plus className="size-6" strokeWidth={2.25} />
       </button>
 
-      {/* Mobile Floating Bottom Navigation. Dinaikkan 3rem dari bawah agar tidak tertutup badge "Powered by Netlify" (disisipkan Netlify, tidak bisa dihapus dari kode) di pojok kanan bawah. */}
+      {/* Mobile Floating Bottom Navigation (sesuai DESIGN.md 8.8: 0.75rem di atas safe-area) */}
       <nav
         aria-label={t("mainMenu")}
-        className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+3.75rem)] z-40 mx-auto flex h-16 max-w-md items-center justify-between rounded-full bg-neutral-100/90 px-2 shadow-float backdrop-blur-xl short:hidden md:hidden dark:bg-neutral-900/90 dark:ring-1 dark:ring-white/10"
+        className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-40 mx-auto flex h-16 max-w-md items-center justify-between rounded-full bg-neutral-100/90 px-2 shadow-float backdrop-blur-xl short:hidden md:hidden dark:bg-neutral-900/90 dark:ring-1 dark:ring-white/10"
       >
         {MAIN_NAV.map((item) => {
           const Icon = item.icon;
