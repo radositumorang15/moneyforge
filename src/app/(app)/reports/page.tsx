@@ -16,6 +16,7 @@ import {
   Legend,
 } from "recharts";
 import { Money } from "@/components/money";
+import { getCached, setCached } from "@/lib/swr-cache";
 import { useApp } from "@/components/providers";
 import { DateField, MonthField } from "@/components/date-field";
 import {
@@ -137,26 +138,36 @@ export default function ReportsPage() {
   const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const params = new URLSearchParams({ months: String(months) });
+    if (rangeMode && fromDate && toDate) {
+      params.set("from", new Date(`${fromDate}T00:00:00`).toISOString());
+      params.set("to", new Date(`${toDate}T23:59:59.999`).toISOString());
+    } else if (periodMonth) {
+      params.set("period", `${periodMonth}-01`);
+    }
+    const cacheKey = `reports:${params.toString()}`;
+    const cached = getCached<ReportData>(cacheKey);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setLoadError("");
     try {
-      const params = new URLSearchParams({ months: String(months) });
-      if (rangeMode && fromDate && toDate) {
-        params.set("from", new Date(`${fromDate}T00:00:00`).toISOString());
-        params.set("to", new Date(`${toDate}T23:59:59.999`).toISOString());
-      } else if (periodMonth) {
-        params.set("period", `${periodMonth}-01`);
-      }
       const res = await fetch(`/api/reports?${params.toString()}`);
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`);
       setData(json);
+      setCached(cacheKey, json);
     } catch (err) {
-      setLoadError(
-        err instanceof Error && err.message
-          ? `Gagal memuat laporan: ${err.message}`
-          : "Gagal memuat laporan. Periksa koneksi lalu coba lagi."
-      );
+      if (!cached) {
+        setLoadError(
+          err instanceof Error && err.message
+            ? `Gagal memuat laporan: ${err.message}`
+            : "Gagal memuat laporan. Periksa koneksi lalu coba lagi."
+        );
+      }
     } finally {
       setLoading(false);
     }

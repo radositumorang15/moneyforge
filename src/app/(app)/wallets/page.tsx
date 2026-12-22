@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Money } from "@/components/money";
 import { useApp } from "@/components/providers";
+import { getCached, setCached } from "@/lib/swr-cache";
 
 type WalletRow = {
   id: string;
@@ -77,16 +78,29 @@ export default function WalletsPage() {
   const [editError, setEditError] = useState("");
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const cacheKey = "wallets:archived=1";
+    const cached = getCached<{ wallets: WalletRow[]; archivedWallets: WalletRow[] }>(cacheKey);
+    if (cached) {
+      setWallets(cached.wallets);
+      setArchivedWallets(cached.archivedWallets);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setLoadError("");
     try {
       const res = await fetch("/api/wallets?archived=1");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      setWallets(data.wallets ?? []);
-      setArchivedWallets(data.archivedWallets ?? []);
+      const nextWallets = data.wallets ?? [];
+      const nextArchived = data.archivedWallets ?? [];
+      setWallets(nextWallets);
+      setArchivedWallets(nextArchived);
+      setCached(cacheKey, { wallets: nextWallets, archivedWallets: nextArchived });
     } catch {
-      setLoadError("Gagal memuat daftar dompet. Periksa koneksi lalu coba lagi.");
+      if (!cached) {
+        setLoadError("Gagal memuat daftar dompet. Periksa koneksi lalu coba lagi.");
+      }
     } finally {
       setLoading(false);
     }

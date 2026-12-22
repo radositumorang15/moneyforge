@@ -113,7 +113,34 @@ export function DashboardClient({
   const [data, setData] = useState<DashboardData>(initialData);
   const [heroTab, setHeroTab] = useState<"expense" | "income">("expense");
   const [notifOpen, setNotifOpen] = useState(false);
+  const [animatedAmount, setAnimatedAmount] = useState<number>(initialData.currentMonth.expense);
   const { openQuickAdd, privacyMode, togglePrivacy, refreshKey } = useApp();
+
+  // Hitung naik 600ms sekali saat pertama dimuat (menghormati prefers-reduced-motion)
+  useEffect(() => {
+    const target =
+      heroTab === "expense" ? data.currentMonth.expense : data.currentMonth.income;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || target <= 0) {
+      setAnimatedAmount(target);
+      return;
+    }
+    const startVal = 0;
+    const duration = 600;
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / duration);
+      // ease-out cubic
+      const eased = 1 - Math.pow(1 - p, 3);
+      setAnimatedAmount(startVal + (target - startVal) * eased);
+      if (p < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [heroTab, data.currentMonth.expense, data.currentMonth.income]);
 
   const reload = useCallback(async () => {
     try {
@@ -316,7 +343,7 @@ export function DashboardClient({
             </span>
             <div className="mt-2">
               <Money
-                value={activeAmount}
+                value={animatedAmount}
                 currency={currency}
                 className="text-balance sm:text-5xl lg:text-[54px]"
                 prefixClassName="opacity-55"
@@ -570,7 +597,7 @@ export function DashboardClient({
                 <Link
                   key={cat.id}
                   href={`/transactions?categoryId=${cat.id}`}
-                  className="flex h-full min-h-28 flex-col justify-between rounded-tile bg-surface-2 p-4 transition hover:bg-ember-50 dark:hover:bg-white/10"
+                  className="flex h-full min-h-28 flex-col justify-between rounded-tile bg-surface-2 p-4 transition active:scale-[0.98] hover:bg-ember-50 dark:hover:bg-white/10"
                 >
                   <div className="flex items-start justify-between gap-2 text-label text-text-2">
                     <span className="line-clamp-2 min-w-0 flex-1 break-words font-medium leading-snug" title={cat.name}>{cat.name}</span>

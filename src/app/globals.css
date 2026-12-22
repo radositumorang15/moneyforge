@@ -166,6 +166,80 @@
   }
 }
 
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes line-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes nav-bar {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(-15%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@utility animate-page-in {
+  animation: page-in 260ms var(--ease-out-soft) both;
+}
+
+@utility animate-sheet-up {
+  animation: sheet-up 300ms var(--ease-out-soft) both;
+}
+
+@utility animate-backdrop-in {
+  animation: backdrop-in 180ms ease-out both;
+}
+
+@utility animate-line-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: line-draw 700ms var(--ease-out-soft) both;
+}
+
+@utility animate-nav-bar {
+  animation: nav-bar 1.1s var(--ease-out-soft) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

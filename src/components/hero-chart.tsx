@@ -128,11 +128,14 @@ export function HeroChart({
 
         <path d={areaPath} fill="url(#heroAreaGrad)" />
         <path
+          key={mode}
           d={linePath}
+          pathLength={1}
           fill="none"
           stroke="rgba(255,255,255,0.88)"
           strokeWidth="2.5"
           strokeLinecap="round"
+          className="animate-line-draw"
         />
 
         {/* Active vertical guide */}

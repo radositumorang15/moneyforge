@@ -26,6 +26,7 @@ import {
 } from "recharts";
 import Link from "next/link";
 import { Money } from "@/components/money";
+import { getCached, setCached } from "@/lib/swr-cache";
 import { useApp } from "@/components/providers";
 import { DateField } from "@/components/date-field";
 import { DcaPanel } from "@/components/dca-panel";
@@ -167,6 +168,9 @@ export default function InvestmentsPage() {
   const assetIsForeign = aCurrency !== baseCurrency;
 
   const load = useCallback(async () => {
+    const cachedInv = getCached<InvData>("investments:main");
+    if (cachedInv) setData(cachedInv);
+
     const [invRes, wRes] = await Promise.all([
       fetch("/api/investments"),
       fetch("/api/wallets"),
@@ -174,6 +178,7 @@ export default function InvestmentsPage() {
     if (invRes.ok) {
       const json: InvData = await invRes.json();
       setData(json);
+      setCached("investments:main", json);
       if (json.portfolios[0] && !tPortfolioId) setTPortfolioId(json.portfolios[0].id);
       if (json.assets[0] && !tAssetId) {
         setTAssetId(json.assets[0].id);

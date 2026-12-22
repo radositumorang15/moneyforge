@@ -5,6 +5,7 @@ import { Search, Plus, Trash2, Copy, Download, Filter, Pencil, X, Paperclip, Spl
 import { TagInput } from "@/components/tag-input";
 import { useApp } from "@/components/providers";
 import { Money } from "@/components/money";
+import { getCached, setCached } from "@/lib/swr-cache";
 import { CategoryIcon } from "@/components/category-icon";
 import { formatDateID, formatTimeID } from "@/lib/format";
 import { DateField } from "@/components/date-field";
@@ -99,25 +100,55 @@ export default function TransactionsPage() {
   );
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const qs = buildParams(0).toString();
+    const cacheKey = `txns:${qs}`;
+    const cached = getCached<{
+      transactions: Txn[];
+      total: number;
+      totalIncome: number;
+      totalExpense: number;
+      hasMore: boolean;
+    }>(cacheKey);
+    if (cached) {
+      setTxns(cached.transactions);
+      setTotal(cached.total);
+      setTotalIn(cached.totalIncome);
+      setTotalOut(cached.totalExpense);
+      setHasMore(cached.hasMore);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setLoadError("");
     try {
-      const res = await fetch(`/api/transactions?${buildParams(0).toString()}`);
+      const res = await fetch(`/api/transactions?${qs}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setLoadError(data.error || "Gagal memuat transaksi.");
-        setTxns([]);
-        setTotal(0);
-        setHasMore(false);
+        if (!cached) {
+          setLoadError(data.error || "Gagal memuat transaksi.");
+          setTxns([]);
+          setTotal(0);
+          setHasMore(false);
+        }
         return;
       }
-      setTxns(data.transactions ?? []);
-      setTotal(data.total ?? 0);
-      setTotalIn(data.totalIncome ?? 0);
-      setTotalOut(data.totalExpense ?? 0);
-      setHasMore(Boolean(data.hasMore));
+      const next = {
+        transactions: data.transactions ?? [],
+        total: data.total ?? 0,
+        totalIncome: data.totalIncome ?? 0,
+        totalExpense: data.totalExpense ?? 0,
+        hasMore: Boolean(data.hasMore),
+      };
+      setTxns(next.transactions);
+      setTotal(next.total);
+      setTotalIn(next.totalIncome);
+      setTotalOut(next.totalExpense);
+      setHasMore(next.hasMore);
+      setCached(cacheKey, next);
     } catch {
-      setLoadError("Terjadi kesalahan jaringan saat memuat transaksi.");
+      if (!cached) {
+        setLoadError("Terjadi kesalahan jaringan saat memuat transaksi.");
+      }
     } finally {
       setLoading(false);
     }

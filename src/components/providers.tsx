@@ -13,6 +13,7 @@ import {
   setActiveDatePreference,
   type DateFormatPref,
 } from "@/lib/format";
+import { invalidateCache } from "@/lib/swr-cache";
 import { normalizeLanguage, translate, type I18nKey, type Language } from "@/lib/i18n";
 import { loadPinConfig } from "@/lib/pin";
 import {
@@ -111,7 +112,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPendingOffline(await listQueuedTransactions());
   }, []);
 
-  const triggerRefresh = useCallback(() => setRefreshKey((k) => k + 1), []);
+  const triggerRefresh = useCallback(() => {
+    invalidateCache();
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   const syncOfflineNow = useCallback(async () => {
     const result = await syncQueuedTransactions();

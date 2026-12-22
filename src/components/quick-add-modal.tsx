@@ -333,11 +333,11 @@ export function QuickAddModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-xs animate-backdrop-in sm:items-center sm:p-4"
       onClick={closeQuickAdd}
     >
       <div
-        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-sheet bg-surface p-5 pb-safe shadow-sheet sm:rounded-sheet sm:p-6 dark:border dark:border-line"
+        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-sheet bg-surface p-5 pb-safe shadow-sheet animate-sheet-up sm:rounded-sheet sm:p-6 dark:border dark:border-line"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">

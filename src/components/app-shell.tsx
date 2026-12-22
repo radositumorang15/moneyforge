@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { invalidateCache } from "@/lib/swr-cache";
 import {
   Wallet,
   ArrowLeftRight,
@@ -56,6 +57,11 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const { setUser, openQuickAdd, privacyMode, togglePrivacy, t } = useApp();
+  const [navigating, setNavigating] = useState(false);
+
+  useEffect(() => {
+    setNavigating(false);
+  }, [pathname]);
 
   useEffect(() => {
     setUser(initialUser);
@@ -63,14 +69,29 @@ export function AppShell({
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
+    invalidateCache();
     await clearOfflineCaches();
     setUser(null);
     router.push("/login");
     router.refresh();
   }
 
+  function startNav(href: string) {
+    const isSame = href === "/" ? pathname === "/" : pathname === href;
+    if (!isSame) setNavigating(true);
+  }
+
   return (
     <div className="min-h-dvh bg-page text-text short:grid short:grid-cols-[76px_minmax(0,1fr)] md:grid md:grid-cols-[76px_minmax(0,1fr)] lg:grid-cols-[248px_minmax(0,1fr)] 2xl:grid-cols-[264px_minmax(0,1fr)]">
+      {/* Slim Top Navigation Progress Bar */}
+      {navigating && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-ember-500/20"
+        >
+          <div className="h-full w-2/3 animate-nav-bar bg-gradient-to-r from-transparent via-ember-500 to-ember-300" />
+        </div>
+      )}
       {/* Desktop & Tablet Sidebar (juga tampil sebagai rel ikon di ponsel landscape short:) */}
       <aside className="sticky top-0 hidden h-dvh flex-col justify-between border-r border-line bg-surface px-3 py-5 short:flex md:flex lg:px-4">
         <div className="space-y-6 overflow-y-auto">
@@ -102,9 +123,11 @@ export function AppShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={true}
+                  onClick={() => startNav(item.href)}
                   aria-current={active ? "page" : undefined}
                   title={t(item.labelKey)}
-                  className={`flex h-11 items-center justify-center gap-3 rounded-full px-3 text-sm font-medium transition lg:justify-start ${
+                  className={`flex h-11 items-center justify-center gap-3 rounded-full px-3 text-sm font-medium transition active:scale-[0.98] lg:justify-start ${
                     active
                       ? "bg-ink text-on-ink dark:bg-white dark:text-ink"
                       : "text-text-2 hover:bg-surface-2 hover:text-text"
@@ -224,9 +247,11 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={true}
+              onClick={() => startNav(item.href)}
               aria-label={t(item.labelKey)}
               aria-current={active ? "page" : undefined}
-              className={`grid size-12 place-items-center rounded-full transition duration-200 ${
+              className={`grid size-12 place-items-center rounded-full transition duration-200 ease-soft active:scale-90 ${
                 active
                   ? "bg-ink text-white dark:bg-white dark:text-ink"
                   : "text-neutral-500 hover:text-text"

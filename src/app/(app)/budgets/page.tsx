@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Plus, Target, Trash2, AlertTriangle, PiggyBank, ChevronLeft, ChevronRight, X, Copy, TrendingUp } from "lucide-react";
 import { Money } from "@/components/money";
+import { getCached, setCached } from "@/lib/swr-cache";
 import { CategoryIcon } from "@/components/category-icon";
 import { toMonthPeriod, formatDateID, formatMonthYearFromPeriodID, shiftMonthPeriod } from "@/lib/format";
 import { useApp } from "@/components/providers";
@@ -85,12 +86,25 @@ export default function BudgetsPage() {
   const [savingContribute, setSavingContribute] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const cacheKey = `budgets:${period || "current"}`;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      setWallets(cached.wallets ?? []);
+      setBudgets(cached.budgets ?? []);
+      setSummary(cached.summary ?? null);
+      setGoals(cached.goals ?? []);
+      setCats(cached.expenseCategories ?? []);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setLoadError("");
     try {
       const res = await fetch(period ? `/api/budgets?period=${period}` : "/api/budgets");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      setCached(cacheKey, data);
       if (!period && data.period) setPeriod(data.period);
       if (data.periodStart && data.periodEnd) {
         const start = new Date(data.periodStart);
@@ -113,7 +127,9 @@ export default function BudgetsPage() {
           : "__total__"
       );
     } catch {
-      setLoadError("Gagal memuat anggaran dan kategori. Periksa koneksi lalu coba lagi.");
+      if (!cached) {
+        setLoadError("Gagal memuat anggaran dan kategori. Periksa koneksi lalu coba lagi.");
+      }
     } finally {
       setLoading(false);
     }
