@@ -138,6 +138,11 @@
   .flex > * {
     min-width: 0;
   }
+  /* Ikon SVG di dalam flex tidak boleh menyusut/penyet saat teks panjang;
+     utilitas shrink eksplisit tetap menang karena layer utilities. */
+  .flex > svg {
+    flex-shrink: 0;
+  }
   img,
   svg,
   video,
